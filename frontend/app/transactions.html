@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Transactions — IDRT</title>
+<link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head>
+<body><div class="app-shell">
+<nav class="app-nav" aria-label="Application"><a class="brand" href="/">IDR<span style="color:var(--accent)">T</span></a>
+<a href="/app">Dashboard</a><a href="/app/account">Account</a><a href="/app/transactions" class="active" aria-current="page">Transactions</a><a href="/app/settings">Settings</a><a href="/docs">Docs</a><a href="/status">Status</a></nav>
+<main class="app-main" id="main">
+<div class="app-topbar"><div><h1 style="margin:0">Transactions</h1><p class="muted" style="margin:4px 0 0">Ledger entries for your account context · no real funds</p></div><a class="btn btn-ghost" href="/app">Back</a></div>
+<div id="status-msg" class="form-msg" hidden role="status"></div>
+<div class="table-wrap"><table><thead><tr><th>Entry</th><th>Type</th><th>Description</th><th>Status</th><th>Date</th></tr></thead><tbody id="rows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div>
+<p class="muted" style="margin-top:10px">No real funds. Transaction status comes from the backend; nothing here is financial settlement.</p>
+</main></div>
+<script src="/assets/site.js" defer></script><script src="/assets/tx.js" defer></script></body></html>

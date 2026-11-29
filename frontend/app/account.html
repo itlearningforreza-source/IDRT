@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Account — IDRT</title>
+<link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head>
+<body><div class="app-shell">
+<nav class="app-nav" aria-label="Application"><a class="brand" href="/">IDR<span style="color:var(--accent)">T</span></a>
+<a href="/app">Dashboard</a><a href="/app/account" class="active" aria-current="page">Account</a><a href="/app/transactions">Transactions</a><a href="/app/settings">Settings</a><a href="/docs">Docs</a><a href="/status">Status</a></nav>
+<main class="app-main" id="main">
+<div class="app-topbar"><h1 style="margin:0">Account</h1><a class="btn btn-ghost" href="/app">Back</a></div>
+<div id="status-msg" class="form-msg" hidden role="status"></div>
+<div class="card">
+  <div class="grid grid-2">
+    <div><div class="muted">Email</div><div id="acct-email" class="mono">…</div></div>
+    <div><div class="muted">Username</div><div id="acct-username">…</div></div>
+    <div><div class="muted">Ethereum address</div><div id="acct-address" class="mono">Not set</div></div>
+    <div><div class="muted">Roles</div><div id="acct-roles">member</div></div>
+    <div><div class="muted">MFA</div><div id="acct-mfa">Disabled</div></div>
+    <div><div class="muted">Member since</div><div id="acct-created" class="mono">…</div></div>
+  </div>
+</div>
+<p class="muted" style="margin-top:14px">No seed phrase or private key is stored. We never ask for it. <a href="/app/settings">Manage security</a>.</p>
+</main></div>
+<script src="/assets/site.js" defer></script><script src="/assets/app.js" defer></script></body></html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation — IDRT</title><meta name="description" content="IDRT user, developer, API, and deployment documentation.">
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+  <main id="main"><div class="container prose" style="padding:56px 20px">
+    <h1>Documentation</h1>
+    <p>Clear, honest docs. Full engineering &amp; launch evidence lives in the repository under <code>docs/LAUNCH/</code>.</p>
+
+    <h2 id="getting-started">Getting started</h2>
+    <ul>
+      <li><a href="/app">Open the app</a> — no development tools, no wallet, no seed phrase.</li>
+      <li><a href="/app/register">Create an account</a> (email + password). Then <a href="/app/login">sign in</a>.</li>
+      <li>Public demo. No real funds. Financial operations are disabled. See <a href="/risk-disclosure">risk disclosure</a>.</li>
+    </ul>
+
+    <h2 id="token">Token information</h2>
+    <p>Token contracts (Solidity) implement ERC-20-style transfers, supply cap, role-based mint/burn, pausability, blacklist, EIP-2612 permit, and UUPS upgradeability. These contracts are <strong>not deployed to a production network</strong> here and no guaranteed backing is claimed. On-chain reads require a configured RPC + deployed contract; otherwise the API returns a clear error.</p>
+
+    <h2 id="api">Developer API</h2>
+    <p>Versioned REST API. Machine-readable OpenAPI at <code>/api-docs</code> (development) / <code>/openapi.json</code>. Interactive docs are disabled in production.</p>
+    <h3>Base &amp; versioning</h3>
+    <pre><code>Base: /api/v1
+Health: /api/v1/health  ·  /api/v1/health/ready  ·  /api/v1/health/live</code></pre>
+    <h3>Authentication</h3>
+    <pre><code>POST /api/v1/auth/register   { email, password, username?, address? }
+POST /api/v1/auth/login     { email, password, mfa_code? }  -> { access_token, refresh_token, ... }
+POST /api/v1/auth/refresh   { refresh_token }
+POST /api/v1/auth/logout    (revokes sessions)
+GET  /api/v1/auth/me
+Authorization: Bearer &lt;access_token&gt;
+# OR  X-API-Key: &lt;key&gt;   (keys created via POST /api/v1/auth/api-keys, shown once)</code></pre>
+    <h3>MFA (TOTP)</h3>
+    <pre><code>POST /api/v1/auth/mfa/setup    -> secret + otpauth_url
+POST /api/v1/auth/mfa/enable   { code }
+POST /api/v1/auth/mfa/disable  { code }</code></pre>
+    <h3>Password reset</h3>
+    <pre><code>POST /api/v1/auth/forgot-password { email }
+POST /api/v1/auth/reset-password  { token, new_password }
+# No email provider is wired; token delivery is a deployment concern.</code></pre>
+    <h3>Contact</h3><pre><code>POST /api/v1/contact { name, email, subject?, message }</code></pre>
+    <h3>Ledger (authenticated)</h3>
+    <pre><code>GET  /api/v1/ledger/accounts
+GET  /api/v1/ledger/journal-entries
+POST /api/v1/ledger/journal-entries        (admin)
+GET  /api/v1/ledger/health
+# Token, reserve, bridge, multisig, admin routes require appropriate roles.</code></pre>
+
+    <h3>Rate limits</h3><p>Per-IP/user sliding window; auth endpoints stricter. <code>429</code> with <code>Retry-After</code>. Redis-backed with in-memory fallback. Request size limits apply. CORS allowlist.</p>
+    <h3>Errors</h3><p>JSON <code>{ "error": ..., "status_code": ... }</code>. <code>400/401/403/404/409/413/429/500</code>. No stack traces in production.</p>
+    <h3>Money</h3><p>Integer smallest units / fixed-precision Decimal. No floating point for money. See <code>docs/LAUNCH/API_SECURITY.md</code>.</p>
+
+    <h2 id="app">Application pages</h2>
+    <ul><li><a href="/app">Dashboard</a></li><li><a href="/app/account">Account</a></li><li><a href="/app/transactions">Transactions</a></li><li><a href="/app/settings">Settings</a></li></ul>
+
+    <h2 id="deploy">Deployment</h2>
+    <p>Docker + reproducible builds, Alembic migrations, backups + restore test, monitoring, runbooks. See <code>docs/LAUNCH/DEPLOYMENT.md</code> and <code>docs/LAUNCH/BACKUP_AND_RECOVERY.md</code>. No mainnet deployment is performed. No secrets in image or repo.</p>
+
+    <h2 id="security">Security</h2><p>See <a href="/security">Security</a>, <code>docs/LAUNCH/SECURITY_AUDIT.md</code>, <code>docs/LAUNCH/API_SECURITY.md</code>. Internal assessment, not independent audit.</p>
+
+    <h2>Developer repository docs</h2>
+    <p><code>README.md</code>, <code>docs/LAUNCH/*</code>, <code>docs/runbooks/*</code>, <code>ARCHITECTURE_ASSESSMENT.md</code>, <code>SYSTEM_ARCHITECTURE.md</code>, <code>SECURITY_FINDINGS.md</code>, <code>THREAT_MODEL.md</code>, <code>CONTRIBUTING.md</code>.</p>
+  </div></main>
+  <footer class="site-footer" id="site-footer"></footer>
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

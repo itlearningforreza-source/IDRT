@@ -1,15 +1,15 @@
 """
 Ledger Router - Financial ledger API endpoints
 """
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import date
 from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..auth import get_current_user, require_admin
 from ..database import (
     Account, AccountType, JournalEntry, JournalLine, EntryStatus,
     Reconciliation, FinancialSnapshot, get_session_dependency
@@ -23,7 +23,7 @@ from ..models import (
     IDRCAmount, WeiAmount
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 # ============================================================
@@ -33,6 +33,7 @@ router = APIRouter()
 @router.post("/accounts", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)
 async def create_account(
     account: AccountCreate,
+    admin = Depends(require_admin),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Create a new account in the chart of accounts"""
@@ -153,6 +154,7 @@ async def get_account_balance(
 @router.post("/journal-entries", response_model=JournalEntryResponse, status_code=status.HTTP_201_CREATED)
 async def create_journal_entry(
     entry: JournalEntryCreate,
+    admin = Depends(require_admin),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Create a new journal entry (draft)"""
@@ -186,6 +188,7 @@ async def create_journal_entry(
 async def post_journal_entry(
     entry_id: UUID,
     post: JournalEntryPost,
+    admin = Depends(require_admin),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Post a draft journal entry"""
@@ -208,6 +211,7 @@ async def post_journal_entry(
 async def reverse_journal_entry(
     entry_id: UUID,
     reverse: JournalEntryReverse,
+    admin = Depends(require_admin),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Reverse a posted journal entry"""
@@ -280,6 +284,7 @@ async def get_journal_entry(
 @router.post("/reconciliation/daily", response_model=List[ReconciliationResponse])
 async def run_daily_reconciliation(
     request: DailyReconciliationRequest,
+    admin = Depends(require_admin),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Run daily reconciliation"""
@@ -352,6 +357,7 @@ async def list_reconciliations(
 @router.post("/snapshots/daily", response_model=FinancialSnapshotResponse)
 async def create_daily_snapshot(
     snapshot_date: date = date.today(),
+    admin = Depends(require_admin),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Create daily financial snapshot"""

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact — IDRT</title><meta name="description" content="Contact IDRT.">
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+  <main id="main"><div class="container" style="padding:56px 20px;max-width:640px">
+    <h1>Contact</h1>
+    <p>Send a message. It is stored for the operator. No email address is required. We don't ask for passwords, keys, or seed phrases.</p>
+    <div id="msg" class="form-msg" hidden role="status"></div>
+    <form id="contact-form" class="stack" novalidate>
+      <div><label for="name">Name</label><input id="name" name="name" required maxlength="200" autocomplete="name"></div>
+      <div><label for="email">Email</label><input id="email" name="email" type="email" required maxlength="255" autocomplete="email"><p class="field-error" id="email-err" hidden>Enter a valid email.</p></div>
+      <div><label for="subject">Subject</label><input id="subject" name="subject" maxlength="300" placeholder="Security, support, legal…"></div>
+      <div><label for="message">Message</label><textarea id="message" name="message" required maxlength="5000"></textarea></div>
+      <button class="btn btn-primary" type="submit" id="submit">Send message</button>
+    </form>
+  </div></main>
+  <footer class="site-footer" id="site-footer"></footer>
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/contact.js" defer></script>
+</body>
+</html>

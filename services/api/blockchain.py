@@ -3,10 +3,10 @@ Blockchain Connection - Web3 contract instances and providers
 """
 import os
 import json
-from typing import Dict, Optional
+from typing import Dict
 from web3 import Web3
 from web3.contract import Contract
-from web3.middleware import geth_poa_middleware
+from web3.middleware import ExtraDataToPOAMiddleware
 
 # Global contract instances
 _contracts: Dict[str, Contract] = {}
@@ -103,7 +103,7 @@ def get_provider(chain_id: int) -> Web3:
 
         # Add POA middleware for BSC, Polygon, etc.
         if chain_id in [56, 97, 137, 80002, 42161, 421614, 10, 11155420, 8453, 84532]:
-            w3.middleware_onion.inject(geth_poa_middleware, layer=0)
+            w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
 
         _providers[chain_id] = w3
 

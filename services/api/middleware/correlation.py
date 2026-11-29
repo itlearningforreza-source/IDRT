@@ -2,15 +2,15 @@
 Correlation ID Middleware
 Adds request correlation IDs for distributed tracing
 """
+import time
 import uuid
 import logging
 from typing import Optional
 
-from fastapi import Request, Response
+from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
-from .config import get_settings
 
 
 logger = logging.getLogger("idrc.correlation")

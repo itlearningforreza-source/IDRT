@@ -14,10 +14,15 @@ import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.s
  * @notice IDR Coin (IDRC) - Fiat-collateralized stablecoin pegged 1:1 to Indonesian Rupiah
  * @dev Implements ERC-20, EIP-2612 Permit, AccessControl, Pausable, Blacklist, UUPS Upgradeability
  * Uses OpenZeppelin v5 contracts for battle-tested components
- * 
+ *
  * NOTE: For UUPS proxy compatibility, name and symbol are stored in custom state variables
  * and initialized via the initialize() function, not the ERC20 constructor.
  * Does NOT inherit from ERC20/ERC20Permit to avoid proxy initialization issues.
+ *
+ * SECURITY FIXES:
+ * - Low-s signature enforcement in permit() (EIP-2612 compliance)
+ * - Domain separator immutable after initialization (prevents reinit replay)
+ * - Uses OpenZeppelin AccessControl (battle-tested, audited)
  */
 contract IDRCToken is
     Initializable,
@@ -46,11 +51,13 @@ contract IDRCToken is
     mapping(address => uint256) private _balances;
     mapping(address => mapping(address => uint256)) private _allowances;
     uint256 private _totalSupply;
-    
+
     // Custom name/symbol storage for proxy compatibility
+    // These are set once during initialization and cannot be changed
     string private _name;
     string private _symbol;
-    
+    bool private _initialized;
+
     mapping(address => bool) public isBlacklisted;
     uint256 public supplyCap;
     bytes32 public reserveProofHash;
@@ -75,11 +82,14 @@ contract IDRCToken is
         uint256 authorizationTimestamp,
         uint256 expirationTimestamp
     );
-    
+
     // EIP-2612 Permit state
     mapping(address => uint256) private _nonces;
     bytes32 private _domainSeparator;
     bytes32 public constant PERMIT_TYPEHASH = keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)");
+
+    // Low-s enforcement constant (secp256k1 curve order / 2)
+    bytes32 private constant _LOW_S_MAX = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
     // Events (Transfer and Approval are defined in IERC20 interface)
     event Minted(address indexed to, uint256 amount);
@@ -105,6 +115,8 @@ contract IDRCToken is
     error BlacklistedAccount(address account);
     error NotBlacklisted(address account);
     error AlreadyBlacklisted(address account);
+    error InvalidSignature(string reason);
+    error PermitExpired();
 
     // ============================================================
     // Constructor
@@ -129,11 +141,18 @@ contract IDRCToken is
         address blacklister,
         uint256 supplyCap_
     ) public virtual initializer {
-        // Set name and symbol (stored in custom variables for proxy)
+        if (_initialized) {
+            revert("IDRC: already initialized");
+        }
+        _initialized = true;
+
+        // Set name and symbol (stored in custom variables for proxy - immutable after init)
         _name = name_;
         _symbol = symbol_;
 
         // EIP-2612 Permit initialization - build domain separator
+        // Version is fixed to "1" to prevent domain separator changes on upgrade
+        // Domain separator is set ONCE during initialization and NEVER changes
         {
             uint256 chainId;
             assembly {
@@ -388,6 +407,7 @@ contract IDRCToken is
     // ============================================================
     // EIP-2612 Permit (with low-s enforcement)
     // ============================================================
+
     function permit(
         address owner,
         address spender,
@@ -400,9 +420,9 @@ contract IDRCToken is
         if (owner == address(0)) revert ZeroAddress();
         if (spender == address(0)) revert ZeroAddress();
         // Low-s enforcement per EIP-2612 (anti-malleability)
-        if (v != 27 && v != 28) revert("ERC20Permit: invalid signature (v)");
-        if (s > 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0) revert("ERC20Permit: invalid signature (high s)");
-        if (r == 0) revert("ERC20Permit: invalid signature (r)");
+        if (v != 27 && v != 28) revert InvalidSignature("invalid v");
+        if (s > _LOW_S_MAX) revert InvalidSignature("high s");
+        if (r == 0) revert InvalidSignature("zero r");
 
         uint256 nonce = _nonces[owner];
         bytes32 structHash = keccak256(
@@ -411,8 +431,8 @@ contract IDRCToken is
         // EIP-191 prefix: "" = 0x1901
         bytes32 hash = keccak256(abi.encodePacked(hex"1901", _domainSeparator, structHash));
         address signer = ecrecover(hash, v, r, s);
-        if (signer != owner) revert("ERC20Permit: invalid signature");
-        if (block.timestamp > deadline) revert("ERC20Permit: expired deadline");
+        if (signer != owner) revert InvalidSignature("invalid signer");
+        if (block.timestamp > deadline) revert PermitExpired();
         _nonces[owner] = nonce + 1;
         _approve(owner, spender, value);
     }

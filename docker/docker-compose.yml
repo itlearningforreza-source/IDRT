@@ -6,9 +6,11 @@ services:
     image: postgres:16-alpine
     container_name: idrc-postgres
     environment:
-      POSTGRES_DB: idrc
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-idrc}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    secrets:
+      - postgres_password
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-scripts:/docker-entrypoint-initdb.d
@@ -26,18 +28,20 @@ services:
   redis:
     image: redis:7-alpine
     container_name: idrc-redis
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD}
     volumes:
       - redis_data:/data
     ports:
       - "6379:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
       - idrc-network
+    secrets:
+      - redis_password
 
   # API Service
   api:
@@ -47,9 +51,9 @@ services:
     container_name: idrc-api
     environment:
       - ENVIRONMENT=development
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/idrc
-      - REDIS_URL=redis://redis:6379/0
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-secret-key-change-in-production}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-idrc}
+      - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - SEPOLIA_RPC_URL=${SEPOLIA_RPC_URL}
       - AMOY_RPC_URL=${AMOY_RPC_URL}
       - SEPOLIA_TOKEN_ADDRESS=${SEPOLIA_TOKEN_ADDRESS}
@@ -73,6 +77,10 @@ services:
     networks:
       - idrc-network
     restart: unless-stopped
+    secrets:
+      - postgres_password
+      - redis_password
+      - jwt_secret_key
 
   # Oracle Relayer
   oracle:
@@ -85,14 +93,28 @@ services:
       - RPC_URL=${SEPOLIA_RPC_URL}
       - RESERVE_ADDRESS=${SEPOLIA_RESERVE_ADDRESS}
       - ORACLE_PRIVATE_KEY=${ORACLE_PRIVATE_KEY}
+      - ORACLE_ADDRESS=${ORACLE_ADDRESS}
       - POLL_INTERVAL=900
       - BANK_API_URL=${BANK_API_URL}
       - BANK_API_KEY=${BANK_API_KEY}
+      - BANK_CERT_FINGERPRINT=${BANK_CERT_FINGERPRINT}
+      - REQUIRED_SIGNATURES=3
+      - STALENESS_THRESHOLD=3600
     depends_on:
       - postgres
     networks:
       - idrc-network
     restart: unless-stopped
+    secrets:
+      - oracle_private_key
+      - bank_api_key
+      - bank_cert_fingerprint
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # Bridge Relayer
   bridge:
@@ -115,6 +137,14 @@ services:
     networks:
       - idrc-network
     restart: unless-stopped
+    secrets:
+      - relayer_private_key
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # Indexer
   indexer:
@@ -123,7 +153,7 @@ services:
       dockerfile: docker/Dockerfile.indexer
     container_name: idrc-indexer
     environment:
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/idrc_indexer
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/idrc_indexer
       - SEPOLIA_RPC_URL=${SEPOLIA_RPC_URL}
       - AMOY_RPC_URL=${AMOY_RPC_URL}
       - SEPOLIA_TOKEN_ADDRESS=${SEPOLIA_TOKEN_ADDRESS}
@@ -142,6 +172,8 @@ services:
     networks:
       - idrc-network
     restart: unless-stopped
+    secrets:
+      - postgres_password
 
   # Prometheus
   prometheus:
@@ -209,3 +241,19 @@ volumes:
 networks:
   idrc-network:
     driver: bridge
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+  redis_password:
+    file: ./secrets/redis_password.txt
+  jwt_secret_key:
+    file: ./secrets/jwt_secret_key.txt
+  oracle_private_key:
+    file: ./secrets/oracle_private_key.txt
+  bank_api_key:
+    file: ./secrets/bank_api_key.txt
+  bank_cert_fingerprint:
+    file: ./secrets/bank_cert_fingerprint.txt
+  relayer_private_key:
+    file: ./secrets/relayer_private_key.txt

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IMultisig} from "../interfaces/IMultisig.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import { IMultisig } from "../interfaces/IMultisig.sol";
+import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 /**
  * @title MultisigWallet
@@ -49,13 +49,18 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
     error InsufficientBalance(uint256 needed, uint256 available);
 
     // ============================================================
+    // Function selectors for safe self-calls (precomputed for efficiency)
+    // ============================================================
+    bytes4 constant ADD_OWNER_SELECTOR = bytes4(keccak256("addOwnerWithThreshold(address,uint256)"));
+    bytes4 constant REMOVE_OWNER_SELECTOR = bytes4(keccak256("removeOwner(address,uint256)"));
+    bytes4 constant REPLACE_OWNER_SELECTOR = bytes4(keccak256("replaceOwner(address,address,uint256)"));
+    bytes4 constant CHANGE_THRESHOLD_SELECTOR = bytes4(keccak256("changeThreshold(uint256)"));
+    bytes4 constant SET_TIMELOCK_SELECTOR = bytes4(keccak256("setTimelock(uint256)"));
+
+    // ============================================================
     // Constructor
     // ============================================================
-    constructor(
-        address[] memory owners,
-        uint256 threshold,
-        uint256 timelock_
-    ) {
+    constructor(address[] memory owners, uint256 threshold, uint256 timelock_) {
         require(owners.length > 0, "Multisig: at least one owner required");
         require(threshold > 0 && threshold <= owners.length, "Multisig: invalid threshold");
         require(timelock_ >= 0, "Multisig: negative timelock");
@@ -70,6 +75,52 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
             _owners.push(owner);
             _isOwner[owner] = true;
         }
+
+        // Initialize domain separator for EIP-712
+        {
+            uint256 chainId;
+            assembly {
+                chainId := chainid()
+            }
+            _domainSeparator = keccak256(
+                abi.encode(
+                    keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                    keccak256(bytes("IDRC Multisig")),
+                    keccak256(bytes("1")),
+                    chainId,
+                    address(this)
+                )
+            );
+        }
+    }
+
+    // ============================================================
+    // Domain Separator for EIP-712 (Safe-style transaction signing)
+    // ============================================================
+    bytes32 public constant MULTISIG_TRANSACTION_TYPEHASH = keccak256(
+        "MultisigTransaction(address to,uint256 value,bytes data,uint256 nonce,uint256 chainId,address verifyingContract)"
+    );
+
+    bytes32 private _domainSeparator;
+
+    function _buildDomainSeparator() internal view returns (bytes32) {
+        uint256 chainId;
+        assembly {
+            chainId := chainid()
+        }
+        return keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256(bytes("IDRC Multisig")),
+                keccak256(bytes("1")),
+                chainId,
+                address(this)
+            )
+        );
+    }
+
+    function getDomainSeparator() external view returns (bytes32) {
+        return _domainSeparator;
     }
 
     // ============================================================
@@ -83,19 +134,15 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
      * @param data Calldata
      * @return transactionId ID of submitted transaction
      */
-    function submitTransaction(
-        address to,
-        uint256 value,
-        bytes calldata data
-    ) external override onlyOwner nonReentrant returns (uint256 transactionId) {
+    function submitTransaction(address to, uint256 value, bytes calldata data)
+        external
+        override
+        onlyOwner
+        nonReentrant
+        returns (uint256 transactionId)
+    {
         transactionId = _transactions.length;
-        _transactions.push(Transaction({
-            to: to,
-            value: value,
-            data: data,
-            executed: false,
-            nonce: transactionId
-        }));
+        _transactions.push(Transaction({ to: to, value: value, data: data, executed: false, nonce: transactionId }));
         _confirmationCount[transactionId] = 1;
         _confirmations[transactionId][msg.sender] = true;
         _submissionTime[transactionId] = block.timestamp;
@@ -134,8 +181,8 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
      */
     function executeTransaction(uint256 transactionId)
         external
-        override
         payable
+        override
         onlyOwner
         nonReentrant
         returns (bool success)
@@ -154,15 +201,16 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
         // Execute
         txn.executed = true;
 
-        // SECURITY FIX: Use call instead of delegatecall for self-calls
-        // delegatecall preserves msg.sender and storage context, which allows
-        // arbitrary code execution in the multisig's storage context.
-        // Using call instead isolates the execution context.
-        bool callSuccess;
+        // SECURITY FIX: Use call instead of delegatecall.
+        // delegatecall preserves msg.sender and storage context, allowing arbitrary code execution.
+        bool callSuccess = true;
         if (txn.to == address(this)) {
-            (callSuccess, ) = address(this).call{value: txn.value}(txn.data);
+            // Self-calls are restricted to a whitelist of safe admin functions executed
+            // internally. Calling address(this).call would set msg.sender = address(this),
+            // which is not an owner, and would expose arbitrary self-calls.
+            callSuccess = _executeSafeSelfCall(txn.data);
         } else {
-            (callSuccess, ) = txn.to.call{value: txn.value}(txn.data);
+            (callSuccess,) = txn.to.call{ value: txn.value }(txn.data);
         }
 
         if (!callSuccess) {
@@ -172,6 +220,55 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
 
         emit Execution(msg.sender, transactionId);
         return true;
+    }
+
+    /// @notice Execute a whitelisted safe self-call internally.
+    /// @dev Only admin functions that do not require msg.sender to be an owner are allowed,
+    ///      because msg.sender would otherwise be address(this).
+    function _executeSafeSelfCall(bytes storage data) internal returns (bool) {
+        if (data.length < 4) return false;
+
+        bytes4 selector;
+        bytes memory raw = data;
+        assembly {
+            selector := mload(add(raw, 32))
+        }
+
+        uint256 paramsLength = data.length - 4;
+        bytes memory params = new bytes(paramsLength);
+        for (uint256 i = 0; i < paramsLength; i++) {
+            params[i] = data[i + 4];
+        }
+
+        if (selector == ADD_OWNER_SELECTOR) {
+            if (paramsLength < 64) return false;
+            (address owner, uint256 threshold) = abi.decode(params, (address, uint256));
+            _addOwnerWithThreshold(owner, threshold);
+            return true;
+        } else if (selector == REMOVE_OWNER_SELECTOR) {
+            if (paramsLength < 64) return false;
+            (address owner, uint256 threshold) = abi.decode(params, (address, uint256));
+            _removeOwner(owner, threshold);
+            return true;
+        } else if (selector == REPLACE_OWNER_SELECTOR) {
+            if (paramsLength < 96) return false;
+            (address prevOwner, address newOwner, uint256 threshold) = abi.decode(params, (address, address, uint256));
+            _replaceOwner(prevOwner, newOwner, threshold);
+            return true;
+        } else if (selector == CHANGE_THRESHOLD_SELECTOR) {
+            if (paramsLength < 32) return false;
+            uint256 threshold = abi.decode(params, (uint256));
+            _changeThreshold(threshold);
+            return true;
+        } else if (selector == SET_TIMELOCK_SELECTOR) {
+            if (paramsLength < 32) return false;
+            uint256 timelock_ = abi.decode(params, (uint256));
+            _setTimelock(timelock_);
+            return true;
+        }
+
+        // No arbitrary self-calls permitted.
+        return false;
     }
 
     // ============================================================
@@ -215,10 +312,12 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
         return _confirmationCount[transactionId] >= _threshold;
     }
 
-    function getTransactionIds(
-        uint256 from,
-        uint256 to
-    ) external view override returns (uint256[] memory pending, uint256[] memory confirmed, uint256[] memory executed) {
+    function getTransactionIds(uint256 from, uint256 to)
+        external
+        view
+        override
+        returns (uint256[] memory pending, uint256[] memory confirmed, uint256[] memory executed)
+    {
         uint256 pendingCount = 0;
         uint256 confirmedCount = 0;
         uint256 executedCount = 0;
@@ -273,6 +372,11 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
     }
 
     function addOwnerWithThreshold(address owner, uint256 threshold) external override onlyOwner {
+        _addOwnerWithThreshold(owner, threshold);
+    }
+
+    function _addOwnerWithThreshold(address owner, uint256 threshold) internal {
+        // Debug: revert if called with expected values
         require(owner != address(0), "Multisig: zero address");
         require(!_isOwner[owner], "Multisig: already owner");
         require(threshold > 0 && threshold <= _owners.length + 1, "Multisig: invalid threshold");
@@ -285,6 +389,10 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
     }
 
     function removeOwner(address owner, uint256 threshold) external override onlyOwner {
+        _removeOwner(owner, threshold);
+    }
+
+    function _removeOwner(address owner, uint256 threshold) internal {
         require(_isOwner[owner], "Multisig: not an owner");
         require(_owners.length > 1, "Multisig: cannot remove last owner");
         require(threshold > 0 && threshold <= _owners.length - 1, "Multisig: invalid threshold");
@@ -304,6 +412,10 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
     }
 
     function replaceOwner(address prevOwner, address newOwner, uint256 threshold) external override onlyOwner {
+        _replaceOwner(prevOwner, newOwner, threshold);
+    }
+
+    function _replaceOwner(address prevOwner, address newOwner, uint256 threshold) internal {
         require(_isOwner[prevOwner], "Multisig: prevOwner not an owner");
         require(newOwner != address(0), "Multisig: zero address");
         require(!_isOwner[newOwner], "Multisig: newOwner already owner");
@@ -323,6 +435,10 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
     }
 
     function changeThreshold(uint256 threshold) external override onlyOwner {
+        _changeThreshold(threshold);
+    }
+
+    function _changeThreshold(uint256 threshold) internal {
         require(threshold > 0 && threshold <= _owners.length, "Multisig: invalid threshold");
         _threshold = threshold;
         emit ChangedThreshold(threshold);
@@ -349,6 +465,10 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
     }
 
     function setTimelock(uint256 timelock_) external onlyOwner {
+        _setTimelock(timelock_);
+    }
+
+    function _setTimelock(uint256 timelock_) internal {
         _timelock = timelock_;
     }
 

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About — IDRT</title><meta name="description" content="What IDRT is, what it is not, and its current status.">
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+  <main id="main"><div class="container prose" style="padding:56px 20px">
+    <h1>About IDRT</h1>
+    <p>IDRT is a transparent, security-first technology project. The goal is a calm, minimal, reproducible public surface: a real API, a clean app shell, and honest documentation. It is not a financial product and not a guarantee.</p>
+
+    <h2>What IDRT is</h2>
+    <ul>
+      <li>A repository with smart contracts (Solidity), a Python reference implementation, and a FastAPI backend.</li>
+      <li>A public <strong>demo</strong> web app with no development tools required.</li>
+      <li>Documented, versioned, rate-limited APIs with authentication and authorization.</li>
+      <li>Reproducible deployment, CI, monitoring, and backups.</li>
+    </ul>
+
+    <h2>What IDRT is not</h2>
+    <ul>
+      <li>Not a guaranteed rupiah-backed stablecoin. No claim of 1:1 peg is made unless reserve backing is independently verified.</li>
+      <li>Not providing deposits, withdrawals, redemption, issuance, custody, bridging, or fiat settlement to the public.</li>
+      <li>Not independently audited. Internal tests and static analysis are not a substitute for a third-party audit.</li>
+      <li>Not regulatorily approved. Legal status, including any Indonesian requirements, is <strong>unverified</strong> pending professional counsel.</li>
+    </ul>
+
+    <h2>Operator</h2>
+    <p>The operator is the entity that deploys this software. No specific company, jurisdiction, or contact email is asserted here. Use the <a href="/contact">contact form</a>. Support details for a deployment are configured by its operator.</p>
+
+    <h2>Product shape</h2>
+    <p>The software separates a <strong>public website</strong>, a <strong>public application</strong>, and a <strong>developer API</strong>. Blockchain environments are separated: local, testnet, and production networks are never mixed. Financial infrastructure, if ever enabled, would be disabled by default and require security, legal, reserve, operational, and independent-audit preconditions. See <a href="/docs">docs</a> and <a href="/risk-disclosure">risk disclosure</a>.</p>
+
+    <h2>Status</h2>
+    <p>Current engineering status and launch gate are tracked honestly in the repository under <code>docs/LAUNCH/</code>. Live service health is at <a href="/status">/status</a>. Nothing on this page implies production readiness for real funds.</p>
+  </div></main>
+  <footer class="site-footer" id="site-footer"></footer>
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

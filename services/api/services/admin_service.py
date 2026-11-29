@@ -2,10 +2,9 @@
 Admin Service - Business logic for administrative operations
 """
 from typing import List
-from web3 import Web3
 from web3.contract import Contract
 
-from ..models import AddressStr, Role
+from ..models import AddressStr
 
 
 class AdminService:

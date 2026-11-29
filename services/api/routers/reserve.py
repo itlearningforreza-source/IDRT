@@ -10,7 +10,7 @@ from ..auth import get_current_user, require_auditor, require_oracle
 from ..models import (
     ReserveProofRequest, ReserveOracleUpdateRequest,
     ReserveStatusResponse, AuditReportResponse,
-    AddressStr, IDRCAmount
+    AddressStr
 )
 from ..blockchain import get_reserve_contract
 from ..services.reserve_service import ReserveService
@@ -69,10 +69,11 @@ async def submit_audit_proof(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Submit audit proof hash (requires AUDITOR_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     reserve = await get_reserve_contract(chain_id)
     service = ReserveService(reserve, chain_id)
     tx_hash = await service.submit_audit_proof(
-        request.proof_hash, request.reported_fiat_idr.to_wei(), request.caller
+        request.proof_hash, request.reported_fiat_idr.to_wei(), caller
     )
     return {"tx_hash": tx_hash, "status": "PENDING"}
 
@@ -85,21 +86,22 @@ async def update_fiat_balance(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Update fiat balance from oracle (requires ORACLE_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     reserve = await get_reserve_contract(chain_id)
     service = ReserveService(reserve, chain_id)
-    tx_hash = await service.update_fiat_balance(request.new_balance_idr.to_wei(), request.caller)
+    tx_hash = await service.update_fiat_balance(request.new_balance_idr.to_wei(), caller)
     return {"tx_hash": tx_hash, "status": "PENDING"}
 
 
 @router.post("/oracle/set", response_model=dict)
 async def set_oracle(
     new_oracle: AddressStr,
-    caller: AddressStr,
     chain_id: int = Query(1, description="Chain ID"),
     current_user = Depends(get_current_user),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Set new oracle address (requires DEFAULT_ADMIN_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     # Check if caller has admin role
     reserve = await get_reserve_contract(chain_id)
     service = ReserveService(reserve, chain_id)

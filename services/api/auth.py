@@ -4,33 +4,50 @@ JWT-based authentication with role-based access control
 """
 import os
 import secrets
+import hashlib
 from datetime import datetime, timedelta
 from typing import Optional, List
-from functools import lru_cache
 
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, APIKeyHeader
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import bcrypt
+
 from .database import get_session_dependency, User, APIKey, AuditLog
-from .models import Role, AddressStr
-from .config import get_settings
+from .models import Role
 
 
 # ============================================================
 # Configuration
 # ============================================================
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", secrets.token_urlsafe(32))
+def _load_secret_key() -> str:
+    """Load JWT signing secret.
+
+    In production a strong JWT_SECRET_KEY MUST be provided via the environment.
+    A random ephemeral key is generated in development only (tokens do not survive restart).
+    """
+    key = os.getenv("JWT_SECRET_KEY", "")
+    environment = os.getenv("ENVIRONMENT", "development").lower()
+    if key and key != "change-me" and len(key) >= 32:
+        return key
+    if environment == "production":
+        raise RuntimeError(
+            "JWT_SECRET_KEY must be set to a strong value (>=32 chars) in production"
+        )
+    # Development fallback - NOT secure for production; tokens invalidated on restart
+    return secrets.token_urlsafe(48)
+
+
+SECRET_KEY = _load_secret_key()
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
 REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer(auto_error=False)
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
@@ -40,12 +57,13 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 # ============================================================
 
 class TokenData(BaseModel):
-    sub: str  # user address
+    sub: str  # user id
     scopes: List[str] = []
     roles: List[str] = []
     exp: int
     iat: int
     type: str  # "access" or "refresh"
+    ver: int = 0  # token version for session revocation
 
 
 class Token(BaseModel):
@@ -59,12 +77,20 @@ class Token(BaseModel):
 # Password Hashing
 # ============================================================
 
+# bcrypt only hashes the first 72 bytes; truncate explicitly to be safe.
+def _pw_bytes(password: str) -> bytes:
+    return password.encode("utf-8")[:72]
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(_pw_bytes(plain_password), hashed_password.encode("utf-8"))
+    except (ValueError, TypeError):
+        return False
 
 
 def get_password_hash(password: str) -> str:
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(_pw_bytes(password), bcrypt.gensalt(rounds=12)).decode("utf-8")
 
 
 # ============================================================
@@ -121,8 +147,21 @@ async def get_user_by_address(session: AsyncSession, address: str) -> Optional[U
     return result.scalar_one_or_none()
 
 
+def _coerce_uuid(value):
+    import uuid as _uuid
+    if isinstance(value, _uuid.UUID):
+        return value
+    try:
+        return _uuid.UUID(str(value))
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 async def get_user_by_id(session: AsyncSession, user_id: str) -> Optional[User]:
-    result = await session.execute(select(User).where(User.id == user_id))
+    uid = _coerce_uuid(user_id)
+    if uid is None:
+        return None
+    result = await session.execute(select(User).where(User.id == uid))
     return result.scalar_one_or_none()
 
 
@@ -130,29 +169,34 @@ async def get_user_by_id(session: AsyncSession, user_id: str) -> Optional[User]:
 # API Key Authentication
 # ============================================================
 
-async def get_api_key_hash(api_key: str) -> str:
-    """Hash API key for storage"""
-    return pwd_context.hash(api_key)
+def get_api_key_hash(api_key: str) -> str:
+    """Deterministic SHA-256 hash of an API key for secure storage + lookup.
+
+    bcrypt cannot be used here because its random salt makes equality lookups impossible.
+    The plaintext key is shown to the user once at creation and never stored.
+    """
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()
 
 
 async def verify_api_key(api_key: str, key_hash: str) -> bool:
-    return pwd_context.verify(api_key, key_hash)
+    return secrets.compare_digest(get_api_key_hash(api_key), key_hash)
 
 
 async def get_user_from_api_key(
     session: AsyncSession, api_key: str
 ) -> Optional[User]:
-    # In production, you'd hash the key and compare
-    # For now, simplified lookup
     result = await session.execute(
-        select(APIKey).where(APIKey.key_hash == await get_api_key_hash(api_key))
+        select(APIKey).where(APIKey.key_hash == get_api_key_hash(api_key))
     )
     api_key_obj = result.scalar_one_or_none()
     if not api_key_obj or not api_key_obj.is_active:
         return None
     if api_key_obj.expires_at and api_key_obj.expires_at < datetime.utcnow():
         return None
-    return await get_user_by_id(session, str(api_key_obj.user_id))
+    user = await get_user_by_id(session, str(api_key_obj.user_id))
+    if not user or not user.is_active:
+        return None
+    return user
 
 
 # ============================================================
@@ -179,11 +223,17 @@ async def get_current_user_from_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user = await get_user_by_address(session, token_data.sub)
+    user = await get_user_by_id(session, token_data.sub)
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if (user.token_version or 0) != (token_data.ver or 0):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session revoked",
             headers={"WWW-Authenticate": "Bearer"},
         )
     request.state.user_id = str(user.id)
@@ -224,8 +274,9 @@ async def get_current_user(
         try:
             token_data = decode_token(token)
             if token_data.type == "access":
-                user = await get_user_by_address(session, token_data.sub)
-                if user and user.is_active:
+                user = await get_user_by_id(session, token_data.sub)
+                if (user and user.is_active
+                        and (user.token_version or 0) == (token_data.ver or 0)):
                     request.state.user_id = str(user.id)
                     request.state.user_address = user.address
                     return user
@@ -272,54 +323,85 @@ def require_roles(*required_roles: Role):
     return role_checker
 
 
+def _has_role(user: User, role: Role) -> bool:
+    user_roles = user.roles or []
+    if isinstance(user_roles, str):
+        import json
+        try:
+            user_roles = json.loads(user_roles)
+        except json.JSONDecodeError:
+            user_roles = []
+    return role.value in user_roles or user.is_superuser
+
+
 def require_admin(current_user: User = Depends(get_current_user)) -> User:
     """Require DEFAULT_ADMIN_ROLE or superuser"""
-    return require_roles(Role.DEFAULT_ADMIN)(current_user)
+    if not _has_role(current_user, Role.DEFAULT_ADMIN):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.DEFAULT_ADMIN.value]}")
+    return current_user
 
 
 def require_minter(current_user: User = Depends(get_current_user)) -> User:
     """Require MINTER_ROLE"""
-    return require_roles(Role.MINTER)(current_user)
+    if not _has_role(current_user, Role.MINTER):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.MINTER.value]}")
+    return current_user
 
 
 def require_burner(current_user: User = Depends(get_current_user)) -> User:
     """Require BURNER_ROLE"""
-    return require_roles(Role.BURNER)(current_user)
+    if not _has_role(current_user, Role.BURNER):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.BURNER.value]}")
+    return current_user
 
 
 def require_pauser(current_user: User = Depends(get_current_user)) -> User:
     """Require PAUSER_ROLE"""
-    return require_roles(Role.PAUSER)(current_user)
+    if not _has_role(current_user, Role.PAUSER):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.PAUSER.value]}")
+    return current_user
 
 
 def require_upgrader(current_user: User = Depends(get_current_user)) -> User:
     """Require UPGRADER_ROLE"""
-    return require_roles(Role.UPGRADER)(current_user)
+    if not _has_role(current_user, Role.UPGRADER):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.UPGRADER.value]}")
+    return current_user
 
 
 def require_blacklister(current_user: User = Depends(get_current_user)) -> User:
     """Require BLACKLISTER_ROLE"""
-    return require_roles(Role.BLACKLISTER)(current_user)
+    if not _has_role(current_user, Role.BLACKLISTER):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.BLACKLISTER.value]}")
+    return current_user
 
 
 def require_oracle(current_user: User = Depends(get_current_user)) -> User:
     """Require ORACLE_ROLE"""
-    return require_roles(Role.ORACLE)(current_user)
+    if not _has_role(current_user, Role.ORACLE):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.ORACLE.value]}")
+    return current_user
 
 
 def require_auditor(current_user: User = Depends(get_current_user)) -> User:
     """Require AUDITOR_ROLE"""
-    return require_roles(Role.AUDITOR)(current_user)
+    if not _has_role(current_user, Role.AUDITOR):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.AUDITOR.value]}")
+    return current_user
 
 
 def require_relayer(current_user: User = Depends(get_current_user)) -> User:
     """Require RELAYER_ROLE"""
-    return require_roles(Role.RELAYER)(current_user)
+    if not _has_role(current_user, Role.RELAYER):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.RELAYER.value]}")
+    return current_user
 
 
 def require_relayer_admin(current_user: User = Depends(get_current_user)) -> User:
     """Require RELAYER_ADMIN_ROLE"""
-    return require_roles(Role.RELAYER_ADMIN)(current_user)
+    if not _has_role(current_user, Role.RELAYER_ADMIN):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Required role(s): {[Role.RELAYER_ADMIN.value]}")
+    return current_user
 
 
 # ============================================================
@@ -366,10 +448,10 @@ async def create_token_pair(user: User) -> Token:
         user_roles = json.loads(user_roles)
 
     access_token = create_access_token(
-        data={"sub": user.address, "roles": user_roles, "scopes": ["read", "write"]}
+        data={"sub": str(user.id), "roles": user_roles, "scopes": ["read", "write"], "ver": getattr(user, "token_version", 0) or 0}
     )
     refresh_token = create_refresh_token(
-        data={"sub": user.address, "roles": user_roles}
+        data={"sub": str(user.id), "roles": user_roles, "ver": getattr(user, "token_version", 0) or 0}
     )
 
     return Token(

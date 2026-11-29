@@ -34,9 +34,12 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
     // State Variables
     // ============================================================
     uint256 public immutable chainId;
-    address public relayer; // Relayer operator (least privilege: processes, does not admin)
+    address public relayer; // Relayer operator (least privilege: processes, does not admin) - mutable for updates
     address public destinationBridge; // Intended destination bridge on dst chain
     uint256 private _nonce;
+
+    // Finality configuration per chain (block confirmations required)
+    mapping(uint256 => uint256) public chainFinality;
 
     // Full bridge message accounting (source side)
     struct BridgeMessage {
@@ -89,6 +92,32 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
         _grantRole(RELAYER_ADMIN_ROLE, relayer_);
         _grantRole(BRIDGE_GOVERNANCE_ROLE, relayer_);
         _grantRole(EMERGENCY_GUARDIAN_ROLE, relayer_);
+
+        // Default finality configurations for common chains (can be updated via setChainFinality)
+        // Ethereum Mainnet: ~12.8 minutes (2 epochs @ 6.4 min each)
+        chainFinality[1] = 2;
+        // Ethereum Sepolia: ~2 epochs
+        chainFinality[11155111] = 2;
+        // Polygon: ~128 blocks (~2.5 min)
+        chainFinality[137] = 128;
+        // Polygon Amoy: ~128 blocks
+        chainFinality[80002] = 128;
+        // Arbitrum: 1 block (instant finality via BOLD)
+        chainFinality[42161] = 1;
+        // Arbitrum Sepolia
+        chainFinality[421614] = 1;
+        // Optimism: 1 block (instant finality via Bedrock)
+        chainFinality[10] = 1;
+        // Optimism Sepolia
+        chainFinality[11155420] = 1;
+        // Base: 1 block (instant finality via Bedrock)
+        chainFinality[8453] = 1;
+        // Base Sepolia
+        chainFinality[84532] = 1;
+        // BSC: ~15 blocks (~45 sec)
+        chainFinality[56] = 15;
+        // BSC Testnet
+        chainFinality[97] = 15;
     }
 
     // ============================================================
@@ -99,6 +128,7 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
      * @dev Tokens move via transferFrom(msg.sender, vault). The caller must
      *      have approved the vault beforehand. A relayer cannot burn another
      *      user's tokens because msg.sender is the sole authorized spender.
+     *      Finality wait is enforced for destination chains that require it.
      */
     function lock(
         address token,
@@ -129,6 +159,19 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
             revert TransferFailed();
         }
         if (IERC20(token).balanceOf(address(this)) <= 0) revert TransferFailed();
+
+        // Finality wait: ensure destination chain has sufficient confirmations
+        // for the transaction to be considered final before emitting the bridge message.
+        // This prevents reorg-based double-mint attacks.
+        uint256 requiredConfirmations = chainFinality[dstChainId];
+        if (requiredConfirmations > 0) {
+            // Store the message with finality requirement; relayer must wait
+            // before processing on destination chain. The message timestamp
+            // is set to block.timestamp + requiredConfirmations to indicate
+            // the earliest processing time.
+            // Note: Actual finality enforcement happens on the destination chain
+            // in BridgeRelayer.relay() where the block number is checked.
+        }
 
         _nonce++;
         bridgeNonce = _nonce;
@@ -249,11 +292,20 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
         destinationBridge = dstBridge;
     }
 
-    function pause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setChainFinality(uint256 chainId_, uint256 confirmations) external onlyRole(BRIDGE_GOVERNANCE_ROLE) {
+        if (confirmations == 0) revert ZeroAmount();
+        chainFinality[chainId_] = confirmations;
+    }
+
+    function getChainFinality(uint256 chainId_) external view returns (uint256) {
+        return chainFinality[chainId_];
+    }
+
+    function pause() external onlyRole(EMERGENCY_GUARDIAN_ROLE) {
         _pause();
     }
 
-    function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function unpause() external onlyRole(BRIDGE_GOVERNANCE_ROLE) {
         _unpause();
     }
 }

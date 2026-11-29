@@ -2,7 +2,6 @@
 Multisig Service - Business logic for multisig operations
 """
 from typing import List, Dict, Any, Tuple
-from web3 import Web3
 from web3.contract import Contract
 
 from ..models import AddressStr, WeiAmount

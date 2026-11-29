@@ -6,21 +6,17 @@ import os
 import time
 import json
 import logging
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any, Callable, Tuple
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Any, Tuple
 from datetime import datetime, timedelta
-from contextlib import asynccontextmanager
 from enum import Enum
 
 from web3 import Web3
 from web3.contract import Contract
-from web3.middleware import geth_poa_middleware
-from web3.types import TxParams, TxReceipt, Wei, HexStr
+from web3.middleware import ExtraDataToPOAMiddleware
+from web3.types import TxParams
 from web3.exceptions import (
     TransactionNotFound,
-    BlockNotFound,
-    ContractLogicError,
-    TimeExhausted,
     Web3RPCError,
 )
 from eth_account import Account
@@ -36,8 +32,6 @@ from tenacity import (
 from .blockchain_config import (
     ChainConfig,
     Environment,
-    CHAINS,
-    get_chain_config,
     get_chains_for_environment,
     validate_environment_config,
     load_contract_addresses_from_env,
@@ -237,7 +231,7 @@ class RPCFailoverManager:
                     
                     # Add POA middleware if needed
                     if self.chain_config.requires_poa_middleware:
-                        w3.middleware_onion.inject(geth_poa_middleware, layer=0)
+                        w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
                     
                     # Reset failure count on success
                     self.failure_counts[url] = 0

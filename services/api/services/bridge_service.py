@@ -2,10 +2,9 @@
 Bridge Service - Business logic for cross-chain bridge operations
 """
 from typing import List, Dict, Any
-from web3 import Web3
 from web3.contract import Contract
 
-from ..models import AddressStr, WeiAmount, IDRCAmount, ChainId
+from ..models import AddressStr, WeiAmount, IDRCAmount
 
 
 class BridgeService:

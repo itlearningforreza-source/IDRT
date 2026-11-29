@@ -2,12 +2,11 @@
 IDRC API Models
 Pydantic models for request/response validation
 """
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field, validator
-from eth_typing import ChecksumAddress
+from pydantic import BaseModel, Field
 from eth_utils import to_checksum_address
 
 
@@ -147,14 +146,17 @@ class MultisigProposeRequest(BaseModel):
     value: str = Field(default="0", description="ETH value in wei")
     data: str = Field(default="0x", description="Calldata")
     description: Optional[str] = None
+    # caller derived from authenticated user
 
 
 class MultisigConfirmRequest(BaseModel):
     transaction_id: int = Field(..., ge=0)
+    # caller derived from authenticated user
 
 
 class MultisigExecuteRequest(BaseModel):
     transaction_id: int = Field(..., ge=0)
+    # caller derived from authenticated user
 
 
 class RoleGrantRequest(BaseModel):
@@ -168,21 +170,24 @@ class RoleRevokeRequest(BaseModel):
 
 
 class PauseRequest(BaseModel):
-    caller: AddressStr = Field(..., description="Caller address (must have PAUSER_ROLE)")
+    """Pause request - caller derived from authenticated user"""
+    pass
 
 
 class BlacklistRequest(BaseModel):
     account: AddressStr
-    caller: AddressStr = Field(..., description="Caller address (must have BLACKLISTER_ROLE)")
+    # caller derived from authenticated user
 
 
 class ReserveProofRequest(BaseModel):
     proof_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$", description="SHA-256 hash of audit report")
     reported_fiat_idr: IDRCAmount = Field(..., gt=0, description="Reported fiat balance in IDR")
+    # caller derived from authenticated user
 
 
 class ReserveOracleUpdateRequest(BaseModel):
     new_balance_idr: IDRCAmount = Field(..., ge=0, description="New fiat balance in IDR")
+    # caller derived from authenticated user
 
 
 class BridgeTransferRequest(BaseModel):
@@ -203,7 +208,7 @@ class BridgeCompleteRequest(BaseModel):
 
 class UpgradeRequest(BaseModel):
     new_implementation: AddressStr
-    caller: AddressStr = Field(..., description="Caller address (must have UPGRADER_ROLE)")
+    # caller derived from authenticated user
     init_data: Optional[str] = None
 
 

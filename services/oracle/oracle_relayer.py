@@ -9,16 +9,13 @@ import logging
 import signal
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional, List, Dict, Any
 from dataclasses import dataclass, field
 from enum import Enum
 
 from web3 import Web3
-from web3.contract import Contract
 from eth_account import Account
-from eth_account.messages import encode_structured_data
-from eth_account.datastructures import SignedMessage
 
 from .config import get_settings
 
@@ -278,11 +275,14 @@ class OracleRelayer:
         self.reserve = None
         self._init_contract()
         
-        # Bank client
+        # Bank client - read from secret files
+        bank_api_key = _get_env_or_secret("BANK_API_KEY", "/run/secrets/bank_api_key")
+        bank_cert_fingerprint = _get_env_or_secret("BANK_CERT_FINGERPRINT", "/run/secrets/bank_cert_fingerprint")
+
         self.bank_client = BankCustodianClient({
             "api_url": os.getenv("BANK_API_URL", "https://api.bank.example.com"),
-            "api_key": os.getenv("BANK_API_KEY", ""),
-            "expected_cert_fingerprint": os.getenv("BANK_CERT_FINGERPRINT", ""),
+            "api_key": bank_api_key,
+            "expected_cert_fingerprint": bank_cert_fingerprint,
         })
         
         # Oracle signer
@@ -543,7 +543,7 @@ class OracleRelayer:
     
     def stop(self):
         self.running = False
-    
+
     def get_metrics(self) -> Dict[str, Any]:
         return {
             **self.metrics,
@@ -553,32 +553,70 @@ class OracleRelayer:
             "oracle_address": self.oracle_address,
         }
 
+    async def health_check(self) -> Dict[str, Any]:
+        """Health check endpoint for container orchestration"""
+        return {
+            "status": "healthy" if self.running else "stopped",
+            "running": self.running,
+            "last_update": self.last_update.isoformat() if self.last_update else None,
+            "consecutive_failures": self.consecutive_failures,
+            "oracle_address": self.oracle_address,
+            "chain_id": self.config.chain_id,
+        }
+
+
+def _read_secret_file(path: str) -> Optional[str]:
+    """Read secret from file if it exists, otherwise return None"""
+    try:
+        with open(path, 'r') as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return None
+
+
+def _get_env_or_secret(env_var: str, secret_file: str) -> str:
+    """Get value from environment variable or secret file"""
+    # Try environment variable first
+    value = os.getenv(env_var)
+    if value:
+        return value
+    # Try secret file
+    value = _read_secret_file(secret_file)
+    if value:
+        return value
+    return ""
+
 
 async def main():
     """Main entry point"""
-    # Load configuration from environment
+    # Load configuration from environment and secret files
+    oracle_private_key = _get_env_or_secret("ORACLE_PRIVATE_KEY", "/run/secrets/oracle_private_key")
+    oracle_address = _get_env_or_secret("ORACLE_ADDRESS", "/run/secrets/oracle_address")
+    bank_api_key = _get_env_or_secret("BANK_API_KEY", "/run/secrets/bank_api_key")
+    bank_cert_fingerprint = _get_env_or_secret("BANK_CERT_FINGERPRINT", "/run/secrets/bank_cert_fingerprint")
+
     config = OracleConfig(
         chain_id=int(os.getenv("CHAIN_ID", "11155111")),
         rpc_urls=json.loads(os.getenv("RPC_URLS", '["https://rpc.sepolia.org"]')),
         reserve_address=os.getenv("RESERVE_ADDRESS", ""),
-        oracle_private_key=os.getenv("ORACLE_PRIVATE_KEY", ""),
-        oracle_address=os.getenv("ORACLE_ADDRESS", ""),
+        oracle_private_key=oracle_private_key,
+        oracle_address=oracle_address,
         poll_interval=int(os.getenv("POLL_INTERVAL", "900")),
         required_signatures=int(os.getenv("REQUIRED_SIGNATURES", "3")),
         staleness_threshold=int(os.getenv("STALENESS_THRESHOLD", "3600")),
     )
-    
+
     if not all([config.reserve_address, config.oracle_private_key, config.oracle_address]):
         logger.error("Missing required environment variables: RESERVE_ADDRESS, ORACLE_PRIVATE_KEY, ORACLE_ADDRESS")
         return
-    
+
     relayer = OracleRelayer(config)
-    
+
     # Handle shutdown signals
     loop = asyncio.get_event_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, relayer.stop)
-    
+
     await relayer.run()
 
 

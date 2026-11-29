@@ -73,7 +73,8 @@ contract ProofOfReserveInvariantTest is Test {
 
     function testFuzz_submitAttestationSetsPositiveBalance(uint256 balance, uint256 offsetSeconds) public {
         balance = bound(balance, 1e18, 1e30); // Stays well below the overflow guard
-        uint256 timestamp_ = block.timestamp + bound(offsetSeconds, 0, 60);
+        // Must be strictly greater than the attestation submitted in setUp (same block.timestamp)
+        uint256 timestamp_ = block.timestamp + bound(offsetSeconds, 1, 60);
 
         bytes32 digest = _attestationDigest(balance, timestamp_, 11155111, address(reserve));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);

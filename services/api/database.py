@@ -9,15 +9,15 @@ from typing import AsyncGenerator, Optional
 
 from sqlalchemy import (
     Column, Integer, String, DateTime, Boolean, Text, BigInteger, Numeric,
-    ForeignKey, Index, UniqueConstraint, select, func, Date, CheckConstraint
+    ForeignKey, Index, UniqueConstraint, Date, CheckConstraint
 )
 import enum
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.ext.asyncio import (
     AsyncSession, async_sessionmaker, create_async_engine, AsyncEngine
 )
-from sqlalchemy.orm import DeclarativeBase, relationship, declared_attr
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import DeclarativeBase, relationship
+from sqlalchemy import Uuid as UUID
 import uuid
 
 
@@ -37,7 +37,7 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    address = Column(String(42), unique=True, nullable=False, index=True)
+    address = Column(String(42), unique=True, nullable=True, index=True)
     email = Column(String(255), unique=True, nullable=True, index=True)
     username = Column(String(100), unique=True, nullable=True, index=True)
     hashed_password = Column(String(255), nullable=True)
@@ -47,6 +47,14 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     last_login = Column(DateTime, nullable=True)
+
+    # Security / session management
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
+    failed_login_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    locked_until = Column(DateTime, nullable=True)
+    # MFA (TOTP) for privileged accounts
+    mfa_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    mfa_secret = Column(String(255), nullable=True)
 
     # Relationships
     api_keys = relationship("APIKey", back_populates="user", cascade="all, delete-orphan")
@@ -86,6 +94,29 @@ class AuditLog(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
     user = relationship("User", back_populates="audit_logs")
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(255), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ContactSubmission(Base):
+    __tablename__ = "contact_submissions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(200), nullable=False)
+    email = Column(String(255), nullable=False)
+    subject = Column(String(300), nullable=True)
+    message = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    handled = Column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class TokenEvent(Base):
@@ -383,14 +414,17 @@ async def init_db() -> None:
     global _engine, _session_factory
 
     database_url = get_database_url()
-    _engine = create_async_engine(
-        database_url,
+    engine_kwargs = dict(
         echo=os.getenv("SQL_ECHO", "false").lower() == "true",
-        pool_size=int(os.getenv("DB_POOL_SIZE", "10")),
-        max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "20")),
         pool_pre_ping=True,
-        pool_recycle=3600,
     )
+    if not database_url.startswith("sqlite"):
+        engine_kwargs.update(
+            pool_size=int(os.getenv("DB_POOL_SIZE", "10")),
+            max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "20")),
+            pool_recycle=3600,
+        )
+    _engine = create_async_engine(database_url, **engine_kwargs)
 
     _session_factory = async_sessionmaker(
         _engine,
@@ -399,9 +433,11 @@ async def init_db() -> None:
         autoflush=False,
     )
 
-    # Create tables
-    async with _engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # Schema is managed by Alembic migrations (services/api/alembic).
+    # Optionally auto-create tables for local development/testing only.
+    if os.getenv("AUTO_CREATE_TABLES", "false").lower() == "true":
+        async with _engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
 
 async def close_db() -> None:

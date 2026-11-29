@@ -238,8 +238,39 @@ class BridgeRelayer:
                 logger.error(f"Error in main loop: {e}")
                 await asyncio.sleep(30)
 
-    def stop(self):
-        self.running = False
+    def _read_secret_file(path: str) -> Optional[str]:
+    """Read secret from file if it exists, otherwise return None"""
+    try:
+        with open(path, 'r') as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return None
+
+
+def _get_env_or_secret(env_var: str, secret_file: str) -> str:
+    """Get value from environment variable or secret file"""
+    # Try environment variable first
+    value = os.getenv(env_var)
+    if value:
+        return value
+    # Try secret file
+    value = _read_secret_file(secret_file)
+    if value:
+        return value
+    return ""
+
+
+def stop(self):
+    self.running = False
+
+async def health_check(self) -> Dict[str, Any]:
+    """Health check endpoint for container orchestration"""
+    return {
+        "status": "healthy" if self.running else "stopped",
+        "running": self.running,
+        "chains_configured": list(self.configs.keys()),
+        "processed_nonces_count": {k: len(v) for k, v in self.processed_nonces.items()},
+    }
 
 
 async def main():
@@ -277,7 +308,7 @@ async def main():
         logger.error("No valid chain configurations!")
         return
 
-    relayer_private_key = os.getenv("RELAYER_PRIVATE_KEY", "")
+    relayer_private_key = _get_env_or_secret("RELAYER_PRIVATE_KEY", "/run/secrets/relayer_private_key")
     if not relayer_private_key:
         logger.error("Missing RELAYER_PRIVATE_KEY")
         return

@@ -4,10 +4,9 @@ Monitor Service - Alert engine and dashboard
 from typing import List, Dict, Any
 from dataclasses import dataclass
 from datetime import datetime
-from web3 import Web3
 from web3.contract import Contract
 
-from ..models import AlertLevel, AddressStr, IDRCAmount
+from ..models import AlertLevel, IDRCAmount
 
 
 @dataclass

@@ -1,15 +1,15 @@
 """
 Admin router - Administrative operations
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_session_dependency
 from ..auth import get_current_user, require_admin, require_upgrader
 from ..models import (
     UpgradeRequest, RoleGrantRequest, RoleRevokeRequest,
-    PauseRequest, BlacklistRequest, Role, RoleResponse,
-    AddressStr, TransactionResponse
+    BlacklistRequest, Role, RoleResponse,
+    TransactionResponse
 )
 from ..blockchain import get_token_contract, get_reserve_contract, get_proxy_admin_contract
 from ..services.admin_service import AdminService
@@ -25,15 +25,16 @@ async def upgrade_contract(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Upgrade token implementation via UUPS proxy (requires UPGRADER_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     proxy_admin = await get_proxy_admin_contract(chain_id)
     service = AdminService(proxy_admin, chain_id)
 
     if request.init_data:
         tx_hash = await service.upgrade_and_call(
-            request.new_implementation, request.init_data, request.caller
+            request.new_implementation, request.init_data, caller
         )
     else:
-        tx_hash = await service.upgrade(request.new_implementation, request.caller)
+        tx_hash = await service.upgrade(request.new_implementation, caller)
 
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
@@ -108,42 +109,42 @@ async def get_role_members(
 
 @router.post("/pause", response_model=TransactionResponse)
 async def pause_system(
-    request: PauseRequest,
     chain_id: int = Query(1, description="Chain ID"),
     current_user = Depends(require_admin),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Pause entire system (token + bridge + reserve)"""
+    caller = getattr(current_user, "address", current_user)
     # Pause token
     token = await get_token_contract(chain_id)
     admin_service = AdminService(token, chain_id)
-    tx_hash = await admin_service.pause_token(request.caller)
+    tx_hash = await admin_service.pause_token(caller)
 
     # Pause bridge
     from ..blockchain import get_bridge_contracts
     bridge_contracts = await get_bridge_contracts(chain_id)
     bridge_service = AdminService(bridge_contracts["relayer"], chain_id)
-    await bridge_service.pause_bridge(request.caller)
+    await bridge_service.pause_bridge(caller)
 
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
 
 @router.post("/unpause", response_model=TransactionResponse)
 async def unpause_system(
-    request: PauseRequest,
     chain_id: int = Query(1, description="Chain ID"),
     current_user = Depends(require_admin),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Unpause entire system"""
+    caller = getattr(current_user, "address", current_user)
     token = await get_token_contract(chain_id)
     admin_service = AdminService(token, chain_id)
-    tx_hash = await admin_service.unpause_token(request.caller)
+    tx_hash = await admin_service.unpause_token(caller)
 
     from ..blockchain import get_bridge_contracts
     bridge_contracts = await get_bridge_contracts(chain_id)
     bridge_service = AdminService(bridge_contracts["relayer"], chain_id)
-    await bridge_service.unpause_bridge(request.caller)
+    await bridge_service.unpause_bridge(caller)
 
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
@@ -156,9 +157,10 @@ async def blacklist_address_admin(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Blacklist address via admin (requires DEFAULT_ADMIN_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     token = await get_token_contract(chain_id)
     service = AdminService(token, chain_id)
-    tx_hash = await service.blacklist(request.account, request.caller)
+    tx_hash = await service.blacklist(request.account, caller)
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
 
@@ -170,9 +172,10 @@ async def unblacklist_address_admin(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Unblacklist address via admin"""
+    caller = getattr(current_user, "address", current_user)
     token = await get_token_contract(chain_id)
     service = AdminService(token, chain_id)
-    tx_hash = await service.unblacklist(request.account, request.caller)
+    tx_hash = await service.unblacklist(request.account, caller)
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
 
@@ -183,7 +186,7 @@ async def get_admin_dashboard(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Get admin dashboard with system status"""
-    from ..blockchain import get_token_contract, get_reserve_contract, get_multisig_contract, get_bridge_contracts
+    from ..blockchain import get_token_contract, get_multisig_contract, get_bridge_contracts
     from ..services.token_service import TokenService
     from ..services.reserve_service import ReserveService
     from ..services.multisig_service import MultisigService

@@ -6,9 +6,9 @@ services:
     image: postgres:16-alpine
     container_name: idrc-postgres-prod
     environment:
-      POSTGRES_DB: idrc
+      POSTGRES_DB: ${POSTGRES_DB:-idrc}
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     volumes:
       - postgres_data:/var/lib/postgresql/data
     deploy:
@@ -22,12 +22,14 @@ services:
     networks:
       - idrc-network
     restart: always
+    secrets:
+      - postgres_password
 
   # Redis (Production)
   redis:
     image: redis:7-alpine
     container_name: idrc-redis-prod
-    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD}
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD} --tls-port 6379 --port 0 --tls-cert-file /run/secrets/redis_tls_cert --tls-key-file /run/secrets/redis_tls_key --tls-ca-cert-file /run/secrets/redis_tls_ca
     volumes:
       - redis_data:/data
     deploy:
@@ -41,6 +43,11 @@ services:
     networks:
       - idrc-network
     restart: always
+    secrets:
+      - redis_password
+      - redis_tls_cert
+      - redis_tls_key
+      - redis_tls_ca
 
   # API Service (Production - multiple replicas)
   api:
@@ -51,9 +58,8 @@ services:
     environment:
       - ENVIRONMENT=production
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/idrc
-      - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
-      - SEPOLIA_RPC_URL=${SEPOLIA_RPC_URL}
+      - REDIS_URL=rediss://:${REDIS_PASSWORD}@redis:6379/0
+      - JWT_SECRET_KEY_FILE=/run/secrets/jwt_secret_key
       - MAINNET_RPC_URL=${MAINNET_RPC_URL}
       - POLYGON_RPC_URL=${POLYGON_RPC_URL}
       - ARBITRUM_RPC_URL=${ARBITRUM_RPC_URL}
@@ -81,6 +87,10 @@ services:
     networks:
       - idrc-network
     restart: always
+    secrets:
+      - postgres_password
+      - redis_password
+      - jwt_secret_key
 
   # Oracle Relayer (Production)
   oracle:
@@ -92,10 +102,14 @@ services:
       - CHAIN_ID=1
       - RPC_URL=${MAINNET_RPC_URL}
       - RESERVE_ADDRESS=${MAINNET_RESERVE_ADDRESS}
-      - ORACLE_PRIVATE_KEY=${ORACLE_PRIVATE_KEY}
+      - ORACLE_PRIVATE_KEY_FILE=/run/secrets/oracle_private_key
+      - ORACLE_ADDRESS=${ORACLE_ADDRESS}
       - POLL_INTERVAL=900
       - BANK_API_URL=${BANK_API_URL}
-      - BANK_API_KEY=${BANK_API_KEY}
+      - BANK_API_KEY_FILE=/run/secrets/bank_api_key
+      - BANK_CERT_FINGERPRINT_FILE=/run/secrets/bank_cert_fingerprint
+      - REQUIRED_SIGNATURES=3
+      - STALENESS_THRESHOLD=3600
     deploy:
       resources:
         limits:
@@ -107,6 +121,16 @@ services:
     networks:
       - idrc-network
     restart: always
+    secrets:
+      - oracle_private_key
+      - bank_api_key
+      - bank_cert_fingerprint
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # Bridge Relayer (Production)
   bridge:
@@ -135,7 +159,7 @@ services:
       - BASE_VAULT_ADDRESS=${BASE_VAULT_ADDRESS}
       - BASE_RELAYER_ADDRESS=${BASE_RELAYER_ADDRESS}
       - BASE_TOKEN_ADDRESS=${BASE_TOKEN_ADDRESS}
-      - RELAYER_PRIVATE_KEY=${RELAYER_PRIVATE_KEY}
+      - RELAYER_PRIVATE_KEY_FILE=/run/secrets/relayer_private_key
     deploy:
       resources:
         limits:
@@ -147,6 +171,14 @@ services:
     networks:
       - idrc-network
     restart: always
+    secrets:
+      - relayer_private_key
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # Indexer (Production)
   indexer:
@@ -197,6 +229,8 @@ services:
     networks:
       - idrc-network
     restart: always
+    secrets:
+      - postgres_password
 
   # Prometheus (Production)
   prometheus:
@@ -318,3 +352,25 @@ networks:
     ipam:
       config:
         - subnet: 172.20.0.0/16
+
+secrets:
+  postgres_password:
+    file: ./secrets/prod/postgres_password.txt
+  redis_password:
+    file: ./secrets/prod/redis_password.txt
+  redis_tls_cert:
+    file: ./secrets/prod/redis_tls_cert.pem
+  redis_tls_key:
+    file: ./secrets/prod/redis_tls_key.pem
+  redis_tls_ca:
+    file: ./secrets/prod/redis_tls_ca.pem
+  jwt_secret_key:
+    file: ./secrets/prod/jwt_secret_key.txt
+  oracle_private_key:
+    file: ./secrets/prod/oracle_private_key.txt
+  bank_api_key:
+    file: ./secrets/prod/bank_api_key.txt
+  bank_cert_fingerprint:
+    file: ./secrets/prod/bank_cert_fingerprint.txt
+  relayer_private_key:
+    file: ./secrets/prod/relayer_private_key.txt

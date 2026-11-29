@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — IDRT</title>
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <div class="app-shell">
+    <nav class="app-nav" aria-label="Application">
+      <a class="brand" href="/">IDR<span style="color:var(--accent)">T</span></a>
+      <a href="/app" class="active" aria-current="page">Dashboard</a>
+      <a href="/app/account">Account</a>
+      <a href="/app/transactions">Transactions</a>
+      <a href="/app/settings">Settings</a>
+      <a href="/docs">Docs</a>
+      <a href="/status">Status</a>
+    </nav>
+    <main class="app-main" id="main">
+      <div class="app-topbar">
+        <div><h1 style="margin:0">Dashboard</h1><p class="muted" style="margin:4px 0 0">Public demo · no real funds</p></div>
+        <button class="btn btn-ghost" id="logout" type="button">Sign out</button>
+      </div>
+
+      <div class="notice" role="note"><strong>No real funds.</strong> This dashboard is read-only in the public demo. Financial operations are disabled. Token data requires a configured chain.</div>
+
+      <div id="status-msg" class="form-msg" hidden role="status"></div>
+
+      <div class="stat-grid">
+        <div class="stat"><div class="label">Signed in as</div><div class="value" id="stat-user" style="font-size:1.05rem">…</div></div>
+        <div class="stat"><div class="label">Role</div><div class="value" id="stat-role">…</div></div>
+        <div class="stat"><div class="label">MFA</div><div class="value" id="stat-mfa">…</div></div>
+        <div class="stat"><div class="label">API</div><div class="value" id="stat-api">…</div></div>
+      </div>
+
+      <h2>Token information</h2>
+      <div class="card" id="token-card"><p class="muted">Loading token info…</p></div>
+
+      <h2 style="margin-top:28px">Recent activity</h2>
+      <div class="table-wrap"><table><thead><tr><th>Type</th><th>Description</th><th>Date</th></tr></thead><tbody id="activity"><tr><td colspan="3" class="muted">Loading…</td></tr></tbody></table></div>
+      <p class="muted" style="margin-top:10px">See <a href="/app/transactions">all transactions</a>.</p>
+    </main>
+  </div>
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

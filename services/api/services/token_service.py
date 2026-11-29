@@ -2,9 +2,7 @@
 Token Service - Business logic for token operations
 """
 from typing import List, Dict, Any
-from web3 import Web3
 from web3.contract import Contract
-from eth_typing import ChecksumAddress
 
 from ..models import AddressStr, WeiAmount, IDRCAmount
 

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FAQ — IDRT</title><meta name="description" content="Frequently asked questions about IDRT.">
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+  <main id="main"><div class="container prose" style="padding:56px 20px">
+    <h1>Frequently asked questions</h1>
+
+    <h3>What is IDRT?</h3>
+    <p>A transparent technology project with a minimal public demo, a real API, and honest docs. See <a href="/about">About</a>.</p>
+
+    <h3>Is IDRT a stablecoin? Is it guaranteed 1:1 with rupiah?</h3>
+    <p>No guarantee is made. The presence of token contracts does not mean value backing. IDRT is not represented as a guaranteed rupiah instrument unless reserve backing and legal status are independently verified. This public demo makes no financial promises.</p>
+
+    <h3>Can I deposit or withdraw money?</h3>
+    <p>No. Deposit, withdrawal, redemption, issuance, custody, bridging, and fiat settlement are disabled. No real funds are accepted.</p>
+
+    <h3>Is IDRT audited or licensed?</h3>
+    <p>Internal tests and static analysis are not independent audits. No regulatory license or approval is claimed. Legal/compliance status is unverified pending professional counsel. See <a href="/security">Security</a> and <a href="/docs">docs/LAUNCH</a>.</p>
+
+    <h3>Do I need development tools?</h3>
+    <p>No. Open the public app in any modern browser. No wallet, install, or seed phrase is required for the public demo. <strong>Never share seed phrases or private keys.</strong></p>
+
+    <h3>What about my wallet and keys?</h3>
+    <p>IDRT never asks for, stores, or transmits private keys or seed phrases. Wallet-based sign-in, if added, uses message signatures with nonce, expiry, domain, and chain validation.</p>
+
+    <h3>How does authentication work?</h3>
+    <p>Email + password (bcrypt-hashed), secure JWT access/refresh tokens, session revocation, login throttling and lockout, optional TOTP MFA, and API keys (hashed). See <a href="/docs#api">API docs</a>.</p>
+
+    <h3>Is my data safe?</h3>
+    <p>We minimize collected data, don't log secrets, and document retention. See <a href="/privacy">Privacy</a>. Data-protection obligations depend on your jurisdiction.</p>
+
+    <h3>How is it deployed and backed up?</h3>
+    <p>Reproducible Docker + CI, database migrations, automated backups with restore testing, monitoring and runbooks. See <a href="/docs#deploy">Deployment</a>.</p>
+
+    <h3>How do I report a security issue?</h3>
+    <p>See <a href="/security#report">Security → reporting</a>. Please don't open public issues for sensitive vulnerabilities.</p>
+  </div></main>
+  <footer class="site-footer" id="site-footer"></footer>
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

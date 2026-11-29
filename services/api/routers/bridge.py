@@ -1,7 +1,6 @@
 """
 Bridge router - Cross-chain bridge operations
 """
-from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,6 +49,7 @@ async def initiate_transfer(
     current_user = Depends(require_relayer),
 ):
     """Initiate cross-chain transfer (requires RELAYER_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     contracts = await get_bridge_contracts(request.src_chain)
     service = BridgeService(contracts)
 
@@ -59,7 +59,7 @@ async def initiate_transfer(
         request.sender,
         request.recipient,
         request.amount.to_wei(),
-        request.caller
+        caller
     )
     return BridgeTransferResponse(**result)
 
@@ -71,6 +71,7 @@ async def complete_transfer(
     current_user = Depends(require_relayer_admin),
 ):
     """Complete cross-chain transfer on destination chain (requires RELAYER_ADMIN_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     contracts = await get_bridge_contracts(request.dst_chain)
     service = BridgeService(contracts)
 
@@ -80,7 +81,7 @@ async def complete_transfer(
         request.dst_chain,
         request.recipient,
         request.amount.to_wei(),
-        request.caller
+        caller
     )
     return {"tx_hash": tx_hash, "status": "PENDING"}
 
@@ -115,12 +116,12 @@ async def get_locked_balance(
 @router.post("/relayer/set")
 async def set_relayer(
     new_relayer: AddressStr,
-    caller: AddressStr,
     chain_id: int = Query(1, description="Chain ID"),
     current_user = Depends(get_current_user),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Set new relayer address (requires RELAYER_ADMIN_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     contracts = await get_bridge_contracts(chain_id)
     service = BridgeService(contracts)
 
@@ -133,12 +134,12 @@ async def set_relayer(
 
 @router.post("/pause")
 async def pause_bridge(
-    caller: AddressStr,
     chain_id: int = Query(1, description="Chain ID"),
     current_user = Depends(get_current_user),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Pause bridge operations"""
+    caller = getattr(current_user, "address", current_user)
     contracts = await get_bridge_contracts(chain_id)
     service = BridgeService(contracts)
 
@@ -151,12 +152,12 @@ async def pause_bridge(
 
 @router.post("/unpause")
 async def unpause_bridge(
-    caller: AddressStr,
     chain_id: int = Query(1, description="Chain ID"),
     current_user = Depends(get_current_user),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Unpause bridge operations"""
+    caller = getattr(current_user, "address", current_user)
     contracts = await get_bridge_contracts(chain_id)
     service = BridgeService(contracts)
 

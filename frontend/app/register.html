@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account — IDRT</title>
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <main id="main" class="container" style="max-width:420px;padding:64px 20px">
+    <a class="brand" href="/" aria-label="IDRT home">IDR<span style="color:var(--accent)">T</span></a>
+    <h1 style="margin-top:18px">Create account</h1>
+    <p class="muted">Free public account. No wallet, no seed phrase, no real funds. Minimum password length 12.</p>
+    <div id="msg" class="form-msg" hidden role="status"></div>
+    <form id="register-form" class="stack" novalidate>
+      <div><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email"></div>
+      <div><label for="username">Username (optional)</label><input id="username" name="username" maxlength="100" autocomplete="username"></div>
+      <div><label for="address">Ethereum address (optional)</label><input id="address" name="address" placeholder="0x…" maxlength="42"><p class="field-error" id="address-err" hidden>Invalid address.</p></div>
+      <div><label for="password">Password</label><input id="password" name="password" type="password" required minlength="12" autocomplete="new-password"><p class="muted" style="font-size:.8rem;margin:4px 0 0">At least 12 characters.</p></div>
+      <button class="btn btn-primary btn-block" type="submit" id="submit">Create account</button>
+    </form>
+    <p style="margin-top:16px" class="muted">Already have an account? <a href="/app/login">Sign in</a>.</p>
+  </main>
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/auth.js" defer></script>
+</body>
+</html>

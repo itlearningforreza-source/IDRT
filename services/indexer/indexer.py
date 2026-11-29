@@ -3,19 +3,17 @@
 """Production-grade event indexer with reorg detection and recovery"""
 import asyncio
 import os
-import signal
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set, Callable, Any
-from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Callable, Any
+from datetime import datetime
 from enum import Enum
-from contextlib import asynccontextmanager
 
-from sqlalchemy import select, func, and_, or_
+from sqlalchemy import and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .blockchain_config import ChainConfig, CHAINS, Environment
-from .blockchain_manager import BlockchainManager, get_blockchain_manager, BlockInfo
+from .blockchain_manager import BlockchainManager, get_blockchain_manager
 from .database import get_session_dependency, TokenEvent, ReserveEvent, BridgeEvent, init_db
 from .config import get_settings
 

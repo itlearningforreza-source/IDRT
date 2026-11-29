@@ -1,0 +1,15 @@
+**/__pycache__
+**/*.pyc
+.git
+node_modules
+out
+cache
+.mypy_cache
+.pytest_cache
+.ruff_cache
+docs
+.env*
+**/.env*
+*.md
+docker
+k8s

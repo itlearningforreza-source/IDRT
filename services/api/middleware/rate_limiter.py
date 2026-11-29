@@ -6,11 +6,16 @@ import time
 from typing import Optional, Callable
 from functools import wraps
 
+import logging
+from collections import defaultdict
+
 from fastapi import Request, HTTPException, status
 from fastapi.responses import JSONResponse
 import redis.asyncio as redis
 
-from .config import get_settings
+from ..config import get_settings
+
+logger = logging.getLogger("idrc-api.ratelimit")
 
 
 class RateLimitExceeded(HTTPException):
@@ -42,20 +47,27 @@ class RateLimiter:
         """
         now = time.time()
         window_start = now - window_seconds
-        
+
+        if self.redis is None:
+            return self._memory_is_allowed(key, limit, window_seconds, cost, now)
+
         # Use Redis sorted set for sliding window
         pipe = self.redis.pipeline()
-        
+
         # Remove expired entries
         pipe.zremrangebyscore(key, 0, window_start)
-        
+
         # Count current requests
         pipe.zcard(key)
-        
+
         # Get TTL for retry-after header
         pipe.ttl(key)
-        
-        results = await pipe.execute()
+
+        try:
+            results = await pipe.execute()
+        except Exception as exc:  # redis unreachable -> fall back to in-process
+            logger.warning("rate-limit redis error, using in-memory fallback: %s", exc)
+            return self._memory_is_allowed(key, limit, window_seconds, cost, now)
         current_count = results[1]
         ttl = results[2]
         
@@ -76,10 +88,33 @@ class RateLimiter:
         
         return allowed, headers
     
+    _memory_store: dict = defaultdict(list)
+
+    def _memory_is_allowed(self, key, limit, window_seconds, cost, now):
+        window_start = now - window_seconds
+        entries = [t for t in self._memory_store[key] if t >= window_start]
+        current = len(entries)
+        allowed = current + cost <= limit
+        headers = {
+            "X-RateLimit-Limit": str(limit),
+            "X-RateLimit-Remaining": str(max(0, limit - current - cost)),
+            "X-RateLimit-Reset": str(int(now + window_seconds)),
+        }
+        if allowed:
+            entries.append(now)
+            self._memory_store[key] = entries
+        else:
+            headers["Retry-After"] = str(window_seconds)
+            self._memory_store[key] = entries
+        return allowed, headers
+
     async def reset(self, key: str) -> bool:
         """Reset rate limit for a key"""
-        result = await self.redis.delete(key)
-        return result > 0
+        self._memory_store.pop(key, None)
+        if self.redis is not None:
+            result = await self.redis.delete(key)
+            return result > 0
+        return True
 
 
 # Global rate limiter instance
@@ -91,9 +126,18 @@ def get_rate_limiter() -> Optional[RateLimiter]:
 
 
 async def init_rate_limiter(redis_url: str) -> RateLimiter:
-    """Initialize global rate limiter"""
+    """Initialize global rate limiter.
+
+    Prefers Redis for distributed limiting; falls back to in-process memory
+    if Redis is unreachable so the app keeps serving (single-instance safety).
+    """
     global _rate_limiter
     client = redis.from_url(redis_url, encoding="utf-8", decode_responses=True)
+    try:
+        await client.ping()
+    except Exception as exc:
+        logger.warning("rate-limit redis unavailable, in-memory fallback: %s", exc)
+        client = None
     _rate_limiter = RateLimiter(client)
     return _rate_limiter
 
@@ -177,7 +221,7 @@ def get_policy_for_endpoint(path: str, method: str) -> dict:
 async def rate_limit_middleware(request: Request, call_next):
     """Rate limiting middleware"""
     # Skip rate limiting for health checks and metrics
-    if request.url.path in ["/health", "/metrics", "/docs", "/redoc", "/openapi.json"]:
+    if request.url.path in ["/health", "/metrics", "/api-docs", "/redoc", "/openapi.json"]:
         return await call_next(request)
     
     limiter = get_rate_limiter()

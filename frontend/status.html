@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Status — IDRT</title><meta name="description" content="Live system status.">
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+  <main id="main"><div class="container" style="padding:56px 20px">
+    <h1>System status</h1>
+    <p class="muted">Live checks against this deployment. Not a guarantee of uptime.</p>
+    <div id="status-msg" class="form-msg" hidden role="status"></div>
+    <div class="stat-grid" id="stats" style="margin-top:18px">
+      <div class="stat"><div class="label">API</div><div class="value" id="stat-api">…</div></div>
+      <div class="stat"><div class="label">Database</div><div class="value" id="stat-db">…</div></div>
+      <div class="stat"><div class="label">Blockchain</div><div class="value" id="stat-chain">…</div></div>
+    </div>
+    <div class="table-wrap"><table><tbody id="details"><tr><td class="muted">Loading…</td></tr></tbody></table></div>
+    <p class="muted" style="margin-top:18px">Financial infrastructure status: <strong>not enabled</strong> on this public demo.</p>
+  </div></main>
+  <footer class="site-footer" id="site-footer"></footer>
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/status.js" defer></script>
+</body>
+</html>

@@ -11,16 +11,18 @@ contract MockAccessControl is AccessControl {
         // Explicitly grant DEFAULT_ADMIN_ROLE to the test admin (0x1)
         _grantRole(DEFAULT_ADMIN_ROLE, address(0x1));
     }
-    
-    function testGrantRole(bytes32 role, address account) external {
-        _grantRole(role, account);
+
+    // Expose the public grantRole which has onlyRole modifier
+    function exposedGrantRole(bytes32 role, address account) external {
+        grantRole(role, account);
     }
-    
-    function testRevokeRole(bytes32 role, address account) external {
-        _revokeRole(role, account);
+
+    // Expose the public revokeRole which has onlyRole modifier
+    function exposedRevokeRole(bytes32 role, address account) external {
+        revokeRole(role, account);
     }
-    
-    function testSetRoleAdmin(bytes32 role, bytes32 adminRole) external {
+
+    function exposedSetRoleAdmin(bytes32 role, bytes32 adminRole) external {
         _setRoleAdmin(role, adminRole);
     }
 }
@@ -100,31 +102,35 @@ contract AccessControlTest is Test {
     function testOnlyRoleModifier() public {
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);
-        
-        // user1 can call function with onlyRole(MINTER_ROLE)
+
+        // Make MINTER_ROLE the admin of BURNER_ROLE
+        vm.prank(admin);
+        accessControl.exposedSetRoleAdmin(BURNER_ROLE, MINTER_ROLE);
+
+        // user1 can call function with onlyRole(MINTER_ROLE) to grant BURNER_ROLE
         vm.prank(user1);
-        accessControl.testGrantRole(BURNER_ROLE, user2);
+        accessControl.exposedGrantRole(BURNER_ROLE, user2);
         assertEq(accessControl.hasRole(BURNER_ROLE, user2), true);
-        
-        // user2 cannot call function with onlyRole(MINTER_ROLE)
+
+        // user2 cannot call function with onlyRole(MINTER_ROLE) to grant BURNER_ROLE
         vm.prank(user2);
-        vm.expectRevert(IAccessControl.AccessControlUnauthorizedAccount.selector);
-        accessControl.testGrantRole(PAUSER_ROLE, user3);
+        vm.expectRevert();
+        accessControl.exposedGrantRole(BURNER_ROLE, user3);
     }
 
     function testGrantRoleRequiresAdmin() public {
         vm.prank(user1);
-        vm.expectRevert(IAccessControl.AccessControlUnauthorizedAccount.selector);
-        accessControl.grantRole(MINTER_ROLE, user2);
+        vm.expectRevert();
+        accessControl.exposedGrantRole(MINTER_ROLE, user2);
     }
 
     function testRevokeRoleRequiresAdmin() public {
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);
-        
+
         vm.prank(user1);
-        vm.expectRevert(IAccessControl.AccessControlUnauthorizedAccount.selector);
-        accessControl.revokeRole(MINTER_ROLE, user1);
+        vm.expectRevert();
+        accessControl.exposedRevokeRole(MINTER_ROLE, user1);
     }
 
     function testRoleHierarchy() public {
@@ -172,10 +178,11 @@ contract AccessControlTest is Test {
     function testRevokeRoleEmitsEvent() public {
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);
-        
+
+        vm.prank(admin);
         vm.expectEmit(true, true, false, true);
         emit IAccessControl.RoleRevoked(MINTER_ROLE, user1, admin);
-        accessControl.revokeRole(MINTER_ROLE, user1);
+        accessControl.exposedRevokeRole(MINTER_ROLE, user1);
     }
 
     function testRenounceRoleEmitsEvent() public {

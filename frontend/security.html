@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security — IDRT</title><meta name="description" content="IDRT security posture and how to report vulnerabilities.">
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+  <main id="main"><div class="container prose" style="padding:56px 20px">
+    <h1>Security</h1>
+    <p>Security is a foundation, not a marketing claim. We document what is implemented and what is <strong>not</strong> verified.</p>
+
+    <div class="notice notice-err" role="note"><strong>No independent audit.</strong> Internal unit/fuzz/invariant tests and static analysis are not a substitute for an independent third-party smart-contract and infrastructure audit. No audit certificate is claimed.</div>
+
+    <h2>What is implemented</h2>
+    <ul>
+      <li><strong>Web/API:</strong> input/output validation, rate limiting, request-size limits, timeouts, secure headers (CSP, HSTS, nosniff, frame-deny, referrer policy), CSRF defense, CORS allowlist, trusted hosts, no secrets in logs or repo.</li>
+      <li><strong>Authentication:</strong> bcrypt password hashing, JWT access/refresh, session revocation, login throttling + lockout, optional TOTP MFA, secure API keys (SHA-256 hashed, shown once).</li>
+      <li><strong>Authorization:</strong> role-based access control on privileged endpoints; identity from verified tokens, never from request-supplied <code>caller</code>/<code>admin</code>/<code>role</code>.</li>
+      <li><strong>Data:</strong> decimal-safe money (integer smallest units / Decimal), database constraints, transactions, append-only audit log, double-entry ledger with reconciliation.</li>
+      <li><strong>Smart contracts:</strong> access control, pausability, reentrancy protection, supply cap, low-s signature enforcement, replay protection, multisig threshold + timelock, oracle quorum, circuit breaker. No mainnet deployment.</li>
+      <li><strong>Supply chain / infra:</strong> locked dependencies, container scanning, secret management, least-privilege CI, HTTPS, backups with restore testing.</li>
+    </ul>
+
+    <h2>What is not verified</h2>
+    <ul>
+      <li>Independent security audit, formal verification of critical functions, and on-chain mainnet behavior.</li>
+      <li>Regulatory/legal approval and reserve backing.</li>
+      <li>Production deployment, uptime guarantees, and incident history. This page does not claim 100% security.</li>
+    </ul>
+
+    <h2 id="report">Report a vulnerability</h2>
+    <p>Please report security issues responsibly. Do not open public issues for sensitive findings. Use the <a href="/contact">contact form</a> with “Security” in the subject. We aim to acknowledge within a reasonable timeframe; we do not run a funded bug bounty unless stated.</p>
+
+    <h2>Security posture documents</h2>
+    <p>Engineering evidence is kept in the repository: <code>docs/LAUNCH/SECURITY_AUDIT.md</code>, <code>docs/LAUNCH/API_SECURITY.md</code>, <code>SECURITY.md</code>, <code>THREAT_MODEL.md</code>, <code>TRUST_BOUNDARY.md</code>. These are internal assessments, not independent audits.</p>
+  </div></main>
+  <footer class="site-footer" id="site-footer"></footer>
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

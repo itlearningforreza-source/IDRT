@@ -1,0 +1,15 @@
+# Automatic HTTPS reverse proxy. Set SITE_ADDRESS to your domain and ACME_EMAIL.
+{$SITE_ADDRESS:localhost} {
+    reverse_proxy app:8000
+    encode gzip zstd
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+    }
+    log {
+        output stdout
+        format json
+    }
+}

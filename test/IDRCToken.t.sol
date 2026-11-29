@@ -14,19 +14,45 @@ contract IDRCTokenTest is Test {
     ProofOfReserve reserve;
     BridgeVault vault;
     BridgeRelayer relayer;
-    
-    address admin = address(0x1);
-    address minter = address(0x2);
-    address burner = address(0x3);
-    address pauser = address(0x4);
-    address blacklister = address(0x5);
-    address oracle = address(0x6);
-    address relayerAddr = address(0x7);
-    address user1 = address(0x10);
-    address user2 = address(0x11);
-    address[] signers = [address(0x1), address(0x2), address(0x3)];
+
+    address admin;
+    address minter;
+    address burner;
+    address pauser;
+    address blacklister;
+    address oracle;
+    address relayerAddr;
+    // Use addresses with known private keys for permit tests
+    address user1;
+    address user2;
+    address[] signers;
 
     function setUp() public {
+        // Remember keys for addresses we need to sign with
+        // Using simple private keys for testing - the address is derived from the private key
+        user1 = vm.addr(uint256(0x10));  // address derived from private key 0x10
+        user2 = vm.addr(uint256(0x11));  // address derived from private key 0x11
+        admin = vm.addr(uint256(0x1));
+        minter = vm.addr(uint256(0x2));
+        burner = vm.addr(uint256(0x3));
+        pauser = vm.addr(uint256(0x4));
+        blacklister = vm.addr(uint256(0x5));
+        oracle = vm.addr(uint256(0x6));
+        relayerAddr = vm.addr(uint256(0x7));
+
+        // Remember the private keys for signing
+        vm.rememberKey(uint256(0x10));  // user1
+        vm.rememberKey(uint256(0x11));  // user2
+        vm.rememberKey(uint256(0x1));   // admin
+        vm.rememberKey(uint256(0x2));   // minter
+        vm.rememberKey(uint256(0x3));   // burner
+        vm.rememberKey(uint256(0x4));   // pauser
+        vm.rememberKey(uint256(0x5));   // blacklister
+        vm.rememberKey(uint256(0x6));   // oracle
+        vm.rememberKey(uint256(0x7));   // relayerAddr
+
+        signers = [admin, minter, burner];
+
         vm.startPrank(admin);
 
         // Deploy Multisig
@@ -35,13 +61,13 @@ contract IDRCTokenTest is Test {
         // Deploy implementation contracts (using constructor - no proxy in these tests)
         token = new IDRCToken();
         token.initialize("IDR Coin", "IDRC", admin, minter, pauser, admin, burner, blacklister, 10_000_000_000 * 10**18);
-        
+
         address[] memory oracleSigners = new address[](1);
         oracleSigners[0] = oracle;
         reserve = new ProofOfReserve(admin, oracleSigners, 1);
         vault = new BridgeVault(1, relayerAddr);
         relayer = new BridgeRelayer(relayerAddr);
-        
+
         // Grant roles to bridge contracts
         bytes32 MINTER_ROLE = token.MINTER_ROLE();
         bytes32 BURNER_ROLE = token.BURNER_ROLE();
@@ -121,19 +147,191 @@ contract IDRCTokenTest is Test {
     // ===========================================
 
     function testPermit() public {
-        // Permit tests require vm.sign which needs unlocked wallets
-        // This test is a placeholder - in production would use vm.sign with unlocked wallets
-        assertEq(true, true);
+        // Setup: mint tokens to user1
+        vm.prank(minter);
+        token.mint(user1, 1000 ether);
+
+        // Create permit signature
+        uint256 nonce = token.nonces(user1);
+        uint256 deadline = block.timestamp + 3600;
+        uint256 value = 500 ether;
+
+        // Domain separator
+        bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
+
+        // Build permit struct hash
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                user1,
+                user2,
+                value,
+                nonce,
+                deadline
+            )
+        );
+
+        // EIP-712 digest
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+
+        // Sign with user1's private key
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1, digest);
+
+        // Execute permit
+        vm.prank(user2);
+        token.permit(user1, user2, value, deadline, v, r, s);
+
+        // Verify allowance was set
+        assertEq(token.allowance(user1, user2), value);
+        assertEq(token.nonces(user1), nonce + 1);
     }
 
     function testPermitExpired() public {
-        // Permit tests require vm.sign which needs unlocked wallets
-        assertEq(true, true);
+        vm.prank(minter);
+        token.mint(user1, 1000 ether);
+
+        uint256 nonce = token.nonces(user1);
+        uint256 deadline = block.timestamp - 1; // Expired
+        uint256 value = 500 ether;
+
+        bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                user1,
+                user2,
+                value,
+                nonce,
+                deadline
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1, digest);
+
+        vm.prank(user2);
+        vm.expectRevert(IDRCToken.PermitExpired.selector);
+        token.permit(user1, user2, value, deadline, v, r, s);
     }
 
     function testPermitInvalidSignature() public {
-        // Permit tests require vm.sign which needs unlocked wallets
-        assertEq(true, true);
+        vm.prank(minter);
+        token.mint(user1, 1000 ether);
+
+        uint256 nonce = token.nonces(user1);
+        uint256 deadline = block.timestamp + 3600;
+        uint256 value = 500 ether;
+
+        bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                user1,
+                user2,
+                value,
+                nonce,
+                deadline
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1, digest);
+
+        // Corrupt the signature
+        bytes32 badR = r ^ bytes32(uint256(0x1));
+
+        vm.prank(user2);
+        vm.expectRevert(IDRCToken.InvalidSignature.selector);
+        token.permit(user1, user2, value, deadline, v, badR, s);
+    }
+
+    function testPermitReplayProtection() public {
+        vm.prank(minter);
+        token.mint(user1, 1000 ether);
+
+        uint256 nonce = token.nonces(user1);
+        uint256 deadline = block.timestamp + 3600;
+        uint256 value = 500 ether;
+
+        bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                user1,
+                user2,
+                value,
+                nonce,
+                deadline
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1, digest);
+
+        // First permit - should succeed
+        vm.prank(user2);
+        token.permit(user1, user2, value, deadline, v, r, s);
+        assertEq(token.allowance(user1, user2), value);
+
+        // Second permit with same nonce - should fail
+        vm.prank(user2);
+        vm.expectRevert(IDRCToken.InvalidSignature.selector);
+        token.permit(user1, user2, value, deadline, v, r, s);
+    }
+
+    function testPermitHighS() public {
+        vm.prank(minter);
+        token.mint(user1, 1000 ether);
+
+        uint256 nonce = token.nonces(user1);
+        uint256 deadline = block.timestamp + 3600;
+        uint256 value = 500 ether;
+
+        bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                user1,
+                user2,
+                value,
+                nonce,
+                deadline
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1, digest);
+
+        // Create high-s signature by using secp256k1n - s
+        bytes32 highS = bytes32(uint256(0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141) - uint256(s));
+
+        vm.prank(user2);
+        vm.expectRevert(IDRCToken.InvalidSignature.selector);
+        token.permit(user1, user2, value, deadline, v, r, highS);
+    }
+
+    function testPermitInvalidV() public {
+        vm.prank(minter);
+        token.mint(user1, 1000 ether);
+
+        uint256 nonce = token.nonces(user1);
+        uint256 deadline = block.timestamp + 3600;
+        uint256 value = 500 ether;
+
+        bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                user1,
+                user2,
+                value,
+                nonce,
+                deadline
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1, digest);
+
+        // Use invalid v value
+        vm.prank(user2);
+        vm.expectRevert(IDRCToken.InvalidSignature.selector);
+        token.permit(user1, user2, value, deadline, 29, r, s);
     }
 
     // ===========================================

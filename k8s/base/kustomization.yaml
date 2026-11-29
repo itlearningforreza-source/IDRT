@@ -6,7 +6,9 @@ namespace: idrc
 resources:
   - namespace.yaml
   - configmap.yaml
-  - secret.yaml
+  # secret.yaml is replaced by ExternalSecret or SealedSecret
+  - externalsecret.yaml
+  # - sealedsecret.yaml  # Alternative: use SealedSecrets instead of ExternalSecrets
   - rbac.yaml
   - api-deployment.yaml
   - api-service.yaml

@@ -3,7 +3,6 @@ Reserve Service - Business logic for Proof of Reserve operations
 """
 from typing import List, Dict, Any, Optional
 from decimal import Decimal
-from web3 import Web3
 from web3.contract import Contract
 
 from ..models import AddressStr, WeiAmount, IDRCAmount

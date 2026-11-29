@@ -3,19 +3,18 @@ Ledger Service - Double-entry accounting for IDRC financial operations
 Handles journal entries, reconciliation, and financial snapshots
 """
 import hashlib
-import json
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import select, func, and_, or_, desc
+from sqlalchemy import select, func, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .database import (
+from ..database import (
     Account, AccountType, JournalEntry, JournalLine, EntryStatus,
-    Reconciliation, FinancialSnapshot, User, TokenEvent
+    Reconciliation, FinancialSnapshot
 )
 
 
@@ -339,7 +338,7 @@ class LedgerService:
                 "account_code": self.ACCOUNT_OPERATIONAL_CASH,
                 "debit": fee_wei,
                 "credit": 0,
-                "description": f"Fee collected from operational cash"
+                "description": "Fee collected from operational cash"
             })
         
         entry = await self.create_journal_entry(
@@ -373,7 +372,7 @@ class LedgerService:
                 "account_code": self.ACCOUNT_BANK_RESERVE,
                 "debit": 0,
                 "credit": amount_wei,
-                "description": f"Bank reserve for redemption payout"
+                "description": "Bank reserve for redemption payout"
             }
         ]
         
@@ -388,7 +387,7 @@ class LedgerService:
                 "account_code": self.ACCOUNT_OPERATIONAL_CASH,
                 "debit": fee_wei,
                 "credit": 0,
-                "description": f"Fee collected from operational cash"
+                "description": "Fee collected from operational cash"
             })
         
         entry = await self.create_journal_entry(

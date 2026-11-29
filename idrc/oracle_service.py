@@ -1,7 +1,6 @@
 """Off-chain Oracle Relayer Service for IDR Coin Proof of Reserve (PoR)."""
 
 import logging
-import time
 from typing import Optional
 from idrc.reserve import ProofOfReserve
 

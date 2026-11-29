@@ -223,3 +223,12 @@ lcov.info
 tmp/
 temp/
 *.tmp
+.env
+.env.*
+!.env.*.template
+!.env.example
+!.env.*.example
+*.pem
+*.p12
+*.pfx
+slither-results.json

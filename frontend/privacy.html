@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy — IDRT</title><meta name="description" content="Draft privacy policy.">
+  <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+  <main id="main"><div class="container prose" style="padding:56px 20px">
+    <h1>Privacy policy</h1>
+    <div class="notice" role="note"><strong>DRAFT — not legally reviewed.</strong> Pending professional review and configuration by the operator. Obligations depend on your jurisdiction.</div>
+
+    <h2>Principles</h2>
+    <p>We minimize data, collect only what is needed, don't sell data, and don't log secrets. We don't use intrusive analytics.</p>
+
+    <h2>What we collect</h2>
+    <ul>
+      <li><strong>Account:</strong> email, optional username, optional Ethereum address, bcrypt password hash, session/security fields (token version, MFA status, failed-login counters, lockout, last login).</li>
+      <li><strong>Contact form:</strong> name, email, subject, message.</li>
+      <li><strong>Audit/security logs:</strong> action, resource, timestamps, IP, user-agent, success — never passwords, keys, or tokens.</li>
+      <li><strong>Application data:</strong> ledger/account records you create; on-chain data you choose to reference.</li>
+    </ul>
+    <p>We never collect or store seed phrases or private keys.</p>
+
+    <h2>Purpose</h2>
+    <p>Provide and secure the service, prevent abuse, audit privileged actions, and respond to contacts. No marketing by default.</p>
+
+    <h2>Sharing</h2>
+    <p>No third-party sharing in this demo. A production operator may use managed infrastructure (hosting, database, Redis, monitoring, email) under contracts; those subprocessors are the operator's responsibility to disclose.</p>
+
+    <h2>Retention</h2>
+    <p>Account data while active; security/audit logs per a retention schedule; contact messages until handled. See <code>docs/LAUNCH</code> data-retention notes. Deletion is supported on request where operationally possible.</p>
+
+    <h2>Your rights</h2>
+    <p>Depending on jurisdiction (e.g., Indonesia UU PDP, GDPR), you may have rights to access, correct, delete, export, and object. Use <a href="/contact">contact</a>. We don't prejudge a final policy pending legal review.</p>
+
+    <h2>Security</h2>
+    <p>HTTPS, encryption in transit, hashed credentials, secret management, access control, backups. No guarantee of absolute security. See <a href="/security">Security</a>.</p>
+
+    <h2>Contact</h2>
+    <p>Privacy questions: <a href="/contact">contact form</a>.</p>
+  </div></main>
+  <footer class="site-footer" id="site-footer"></footer>
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

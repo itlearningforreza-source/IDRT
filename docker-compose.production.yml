@@ -1,0 +1,114 @@
+# IDRT production stack (Docker Compose). Copy .env.example -> .env.production and fill secrets.
+# Secrets are read from environment / .env.production (NOT committed). No secrets baked into images.
+name: idrt
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: idrt:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ENVIRONMENT: production
+      PORT: "8000"
+      DATABASE_URL: postgresql+asyncpg://idrt:${POSTGRES_PASSWORD}@db:5432/idrt
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-["*"]}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost"]}
+      SITE_URL: ${SITE_URL}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL}
+      FRONTEND_DIR: /app/frontend
+      SENTRY_DSN: ${SENTRY_DSN}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MFA_REQUIRED_FOR_PRIVILEGED: ${MFA_REQUIRED_FOR_PRIVILEGED:-true}
+      RATE_LIMIT_ENABLED: "true"
+      IDEMPOTENCY_ENABLED: "true"
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-*}
+    expose:
+      - "8000"
+    networks: [backend, frontend]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+
+  # One-shot database migration
+  migrate:
+    build: { context: ., dockerfile: Dockerfile }
+    image: idrt:latest
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+asyncpg://idrt:${POSTGRES_PASSWORD}@db:5432/idrt
+      ENVIRONMENT: production
+    working_dir: /app/services/api
+    command: ["sh", "-c", "alembic upgrade head"]
+    networks: [backend]
+    restart: "no"
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: idrt
+      POSTGRES_USER: idrt
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U idrt -d idrt"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # No host port mapping: DB not exposed publicly
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # No host port mapping
+
+  # Reverse proxy with automatic HTTPS (replace email/domain). Uncomment in production.
+  # caddy:
+  #   image: caddy:2-alpine
+  #   restart: unless-stopped
+  #   ports: ["80:80", "443:443", "443:443/udp"]
+  #   volumes:
+  #     - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+  #   environment:
+  #     SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+  #     ACME_EMAIL: ${ACME_EMAIL}
+  #   networks: [frontend, backend]
+  #   depends_on: [app]
+
+networks:
+  backend: { internal: true }
+  frontend: {}
+
+volumes:
+  db_data:
+  redis_data:
+  # caddy_data:
+  # caddy_config:

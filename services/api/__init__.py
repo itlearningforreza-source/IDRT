@@ -74,12 +74,6 @@ from .blockchain_manager import (
     close_blockchain_manager,
 )
 
-from .indexer import (
-    EventIndexer,
-    get_event_indexer,
-    start_indexer,
-    stop_indexer,
-)
 
 __all__ = [
     "app",
@@ -141,8 +135,4 @@ __all__ = [
     "TransactionStatus",
     "get_blockchain_manager",
     "close_blockchain_manager",
-    "EventIndexer",
-    "get_event_indexer",
-    "start_indexer",
-    "stop_indexer",
 ]

@@ -1,8 +1,7 @@
 """
 Token router - ERC-20 token operations
 """
-from decimal import Decimal
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_session_dependency
@@ -11,9 +10,10 @@ from ..models import (
     TokenMintRequest, TokenBurnRequest, TokenTransferRequest,
     TokenApproveRequest, TokenPermitRequest, TokenInfoResponse,
     BalanceResponse, AllowanceResponse, TransactionResponse,
-    AddressStr, IDRCAmount, WeiAmount
+    AddressStr, IDRCAmount, WeiAmount,
+    BlacklistRequest,
 )
-from ..blockchain import get_token_contract, get_multisig_contract
+from ..blockchain import get_token_contract
 from ..services.token_service import TokenService
 
 router = APIRouter()
@@ -175,12 +175,12 @@ async def permit(
 
 @router.post("/pause", response_model=TransactionResponse)
 async def pause_token(
-    caller: AddressStr,
     chain_id: int = Query(1, description="Chain ID"),
     current_user = Depends(require_pauser),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Pause all token transfers (requires PAUSER_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
     tx_hash = await service.pause(caller)
@@ -189,12 +189,12 @@ async def pause_token(
 
 @router.post("/unpause", response_model=TransactionResponse)
 async def unpause_token(
-    caller: AddressStr,
     chain_id: int = Query(1, description="Chain ID"),
     current_user = Depends(require_pauser),
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Unpause token transfers (requires PAUSER_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
     tx_hash = await service.unpause(caller)
@@ -209,9 +209,10 @@ async def blacklist_address(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Blacklist an address (requires BLACKLISTER_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
-    tx_hash = await service.blacklist(request.account, request.caller)
+    tx_hash = await service.blacklist(request.account, caller)
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
 
@@ -223,9 +224,10 @@ async def unblacklist_address(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Remove address from blacklist (requires BLACKLISTER_ROLE)"""
+    caller = getattr(current_user, "address", current_user)
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
-    tx_hash = await service.unblacklist(request.account, request.caller)
+    tx_hash = await service.unblacklist(request.account, caller)
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
 

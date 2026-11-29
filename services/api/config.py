@@ -2,7 +2,6 @@
 Application Configuration
 Centralized settings management using Pydantic Settings
 """
-import os
 from typing import List, Optional
 from functools import lru_cache
 
