@@ -4,7 +4,12 @@
 
 IDRT combines a public website + application, a FastAPI backend, a double-entry ledger, optional Solidity contracts, reproducible deployment, CI, monitoring, and backups. It is **not** a guaranteed stablecoin, **not** a regulatory license, **not** independently audited, and **does not accept real funds**.
 
-**Honest status:** see `docs/LAUNCH/` — `INITIAL_AUDIT.md`, `PRODUCT_SCOPE.md`, `SECURITY_AUDIT.md`, `LEGAL_AND_COMPLIANCE.md`, `TEST_REPORT.md`, `LAUNCH_CHECKLIST.md`, `GO_NO_GO.md`. Nothing here claims production readiness for real financial operations.
+**Honest status:** see `docs/LAUNCH/` — `INITIAL_AUDIT.md`, `PRODUCT_SCOPE.md`, `SECURITY_AUDIT.md`, `LEGAL_AND_COMPLIANCE.md`, `TEST_REPORT.md`, `LAUNCH_CHECKLIST.md`, `GO_NO_GO.md`, `LAUNCH_SUMMARY.md`. Nothing here claims production readiness for real financial operations.
+
+**Launch decision (from `GO_NO_GO.md`):**
+- **GO — PUBLIC DEMO:** Conditional (technical readiness; requires external deploy + HTTPS + secrets)
+- **GO — PUBLIC APPLICATION:** Not asserted without production deployment + ops + monitoring + legal review
+- **NO-GO — REAL FINANCIAL OPERATIONS:** Blocked by independent audit, legal review, reserve verification, custody security, operational controls
 
 ## What's in this repo
 
@@ -27,6 +32,12 @@ IDRT combines a public website + application, a FastAPI backend, a double-entry 
 ## Quick start (no dev tools needed for the public demo)
 
 The app is a no-build static frontend served by the API. Run the API (below) and open the URL.
+
+## Recent fixes (Dec 2026)
+
+- Fixed 4 failing EIP-2612 Permit tests by correcting custom error matching with `abi.encodeWithSelector`
+- Fixed backup/restore script for PostgreSQL 16 compatibility (filtered `transaction_timeout` from pg_dump)
+- Applied `forge fmt` across all 27 Solidity files for consistent formatting
 
 ## Run locally (developers)
 
@@ -55,10 +66,10 @@ python -m uvicorn services.api.main:app --host 127.0.0.1 --port 8000
 
 ### Tests
 ```bash
-python -m pytest tests/ -q          # 178 incl. API integration
-forge build && forge test -vvv      # 161 Foundry tests
+python -m pytest tests/ -q          # 178 passed incl. API integration
+forge build && forge test -vvv      # 164 passed Foundry tests (unit + fuzz + invariant)
 forge test --fuzz-runs 1000
-slither contracts/ --filter-paths "lib/,test/,script/"
+slither contracts/ --filter-paths "lib/,test/,script/"   # 0 Critical, 0 High
 ```
 
 ## Production
