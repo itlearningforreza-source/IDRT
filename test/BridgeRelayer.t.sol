@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test, console} from "forge-std/Test.sol";
-import {BridgeRelayer} from "../contracts/bridge/BridgeRelayer.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {IBridgeRelayer} from "../contracts/interfaces/IBridge.sol";
+import { Test, console } from "forge-std/Test.sol";
+import { BridgeRelayer } from "../contracts/bridge/BridgeRelayer.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { IBridgeRelayer } from "../contracts/interfaces/IBridge.sol";
 
 contract BridgeRelayerTest is Test {
     BridgeRelayer relayerContract;
@@ -19,7 +19,7 @@ contract BridgeRelayerTest is Test {
     function setUp() public {
         vm.startPrank(admin);
         token = new IDRCToken();
-        token.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10**18);
+        token.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10 ** 18);
         relayerContract = new BridgeRelayer(relayer);
         token.grantRole(token.MINTER_ROLE(), address(relayerContract));
 
@@ -32,7 +32,15 @@ contract BridgeRelayerTest is Test {
     function _relay(bytes32 messageId, address recipient, uint256 amount) internal {
         vm.prank(verifier);
         relayerContract.relay(
-            1, block.chainid, address(0x100), address(relayerContract), address(token), user1, recipient, amount, messageId
+            1,
+            block.chainid,
+            address(0x100),
+            address(relayerContract),
+            address(token),
+            user1,
+            recipient,
+            amount,
+            messageId
         );
     }
 
@@ -48,7 +56,9 @@ contract BridgeRelayerTest is Test {
         // New model: only the trusted verifier can relay.
         vm.prank(relayer);
         vm.expectRevert(BridgeRelayer.OnlyVerifierAllowed.selector);
-        relayerContract.relay(1, 2, address(0), address(relayerContract), address(token), user1, user2, 100 ether, bytes32(uint256(1)));
+        relayerContract.relay(
+            1, 2, address(0), address(relayerContract), address(token), user1, user2, 100 ether, bytes32(uint256(1))
+        );
     }
 
     // ============ Replay ============
@@ -56,20 +66,50 @@ contract BridgeRelayerTest is Test {
         _relay(bytes32(uint256(2)), user1, 100 ether);
         vm.prank(verifier);
         vm.expectRevert(abi.encodeWithSelector(BridgeRelayer.MessageAlreadyProcessed.selector, bytes32(uint256(2))));
-        relayerContract.relay(1, block.chainid, address(0x100), address(relayerContract), address(token), user1, user1, 100 ether, bytes32(uint256(2)));
+        relayerContract.relay(
+            1,
+            block.chainid,
+            address(0x100),
+            address(relayerContract),
+            address(token),
+            user1,
+            user1,
+            100 ether,
+            bytes32(uint256(2))
+        );
     }
 
     // ============ Wrong chain ============
     function testReproD_WrongDestinationChainReverts() public {
         vm.prank(verifier);
         vm.expectRevert(BridgeRelayer.IncorrectDestinationChain.selector);
-        relayerContract.relay(1, block.chainid + 1, address(0x100), address(relayerContract), address(token), user1, user2, 100 ether, bytes32(uint256(3)));
+        relayerContract.relay(
+            1,
+            block.chainid + 1,
+            address(0x100),
+            address(relayerContract),
+            address(token),
+            user1,
+            user2,
+            100 ether,
+            bytes32(uint256(3))
+        );
     }
 
     function testRelayToWrongDestinationBridgeReverts() public {
         vm.prank(verifier);
         vm.expectRevert(BridgeRelayer.IncorrectDestinationBridge.selector);
-        relayerContract.relay(1, block.chainid, address(0x100), address(admin), address(token), user1, user2, 100 ether, bytes32(uint256(9)));
+        relayerContract.relay(
+            1,
+            block.chainid,
+            address(0x100),
+            address(admin),
+            address(token),
+            user1,
+            user2,
+            100 ether,
+            bytes32(uint256(9))
+        );
     }
 
     // ============ Unallowlisted token ============
@@ -80,13 +120,25 @@ contract BridgeRelayerTest is Test {
         vm.stopPrank();
         vm.prank(verifier);
         vm.expectRevert(BridgeRelayer.UnauthorizedToken.selector);
-        relayerContract.relay(1, block.chainid, address(0x100), address(relayerContract), evilToken, user1, user2, 100 ether, bytes32(uint256(4)));
+        relayerContract.relay(
+            1,
+            block.chainid,
+            address(0x100),
+            address(relayerContract),
+            evilToken,
+            user1,
+            user2,
+            100 ether,
+            bytes32(uint256(4))
+        );
     }
 
     function testZeroAmountReverts() public {
         vm.prank(verifier);
         vm.expectRevert(BridgeRelayer.InvalidAmount.selector);
-        relayerContract.relay(1, 2, address(0x100), address(relayerContract), address(token), user1, user2, 0, bytes32(uint256(5)));
+        relayerContract.relay(
+            1, 2, address(0x100), address(relayerContract), address(token), user1, user2, 0, bytes32(uint256(5))
+        );
     }
 
     function testSetVerifierZeroReverts() public {

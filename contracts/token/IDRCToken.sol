@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IERC20} from "../interfaces/IERC20.sol";
-import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
-import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
-import {Context} from "@openzeppelin/contracts/utils/Context.sol";
-import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import { IERC20 } from "../interfaces/IERC20.sol";
+import { AccessControl } from "@openzeppelin/contracts/access/AccessControl.sol";
+import { Pausable } from "@openzeppelin/contracts/utils/Pausable.sol";
+import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import { UUPSUpgradeable } from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
+import { Context } from "@openzeppelin/contracts/utils/Context.sol";
+import { Initializable } from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 
 /**
  * @title IDRCToken
@@ -24,14 +24,7 @@ import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.s
  * - Domain separator immutable after initialization (prevents reinit replay)
  * - Uses OpenZeppelin AccessControl (battle-tested, audited)
  */
-contract IDRCToken is
-    Initializable,
-    AccessControl,
-    Pausable,
-    ReentrancyGuard,
-    UUPSUpgradeable,
-    IERC20
-{
+contract IDRCToken is Initializable, AccessControl, Pausable, ReentrancyGuard, UUPSUpgradeable, IERC20 {
     function _msgSender() internal view override(Context) returns (address) {
         return msg.sender;
     }
@@ -86,7 +79,8 @@ contract IDRCToken is
     // EIP-2612 Permit state
     mapping(address => uint256) private _nonces;
     bytes32 private _domainSeparator;
-    bytes32 public constant PERMIT_TYPEHASH = keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)");
+    bytes32 public constant PERMIT_TYPEHASH =
+        keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)");
 
     // Low-s enforcement constant (secp256k1 curve order / 2)
     bytes32 private constant _LOW_S_MAX = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
@@ -180,7 +174,7 @@ contract IDRCToken is
         _grantRole(BLACKLISTER_ROLE, blacklister);
 
         // Supply cap
-        supplyCap = supplyCap_ > 0 ? supplyCap_ : 10_000_000_000 * 10**18; // Default 10B IDRC
+        supplyCap = supplyCap_ > 0 ? supplyCap_ : 10_000_000_000 * 10 ** 18; // Default 10B IDRC
 
         // Reserve proof hash (empty initially)
         reserveProofHash = bytes32(0);
@@ -255,7 +249,9 @@ contract IDRCToken is
         if (depositId == bytes32(0)) revert InvalidDepositId();
         if (beneficiary == address(0)) revert ZeroAddress();
         if (amount == 0) revert ZeroAmount();
-        if (expirationTimestamp <= block.timestamp) revert ExpiredIssuanceAuthorization(expirationTimestamp, block.timestamp);
+        if (expirationTimestamp <= block.timestamp) {
+            revert ExpiredIssuanceAuthorization(expirationTimestamp, block.timestamp);
+        }
         if (reserveProofHash_ == bytes32(0)) revert MissingReserveVerification();
         if (_consumedDepositIds[depositId]) revert DepositAlreadyUsed(depositId);
         if (_totalSupply + amount > supplyCap) revert SupplyCapExceeded(_totalSupply + amount, supplyCap);
@@ -287,7 +283,9 @@ contract IDRCToken is
         if (depositId == bytes32(0)) revert InvalidDepositId();
         if (beneficiary == address(0)) revert ZeroAddress();
         if (amount == 0) revert ZeroAmount();
-        if (block.timestamp > expirationTimestamp) revert ExpiredIssuanceAuthorization(expirationTimestamp, block.timestamp);
+        if (block.timestamp > expirationTimestamp) {
+            revert ExpiredIssuanceAuthorization(expirationTimestamp, block.timestamp);
+        }
         if (reserveProofHash_ == bytes32(0)) revert MissingReserveVerification();
         if (reserveProofHash_ != reserveProofHash) revert MissingReserveVerification();
         if (_consumedDepositIds[depositId]) revert DepositAlreadyUsed(depositId);
@@ -399,7 +397,9 @@ contract IDRCToken is
 
     function decreaseAllowance(address spender, uint256 subtractedValue) external whenNotPaused returns (bool) {
         uint256 currentAllowance = _allowances[msg.sender][spender];
-        if (currentAllowance < subtractedValue) revert ERC20InsufficientAllowance(msg.sender, currentAllowance, subtractedValue);
+        if (currentAllowance < subtractedValue) {
+            revert ERC20InsufficientAllowance(msg.sender, currentAllowance, subtractedValue);
+        }
         _approve(msg.sender, spender, currentAllowance - subtractedValue);
         return true;
     }
@@ -408,15 +408,9 @@ contract IDRCToken is
     // EIP-2612 Permit (with low-s enforcement)
     // ============================================================
 
-    function permit(
-        address owner,
-        address spender,
-        uint256 value,
-        uint256 deadline,
-        uint8 v,
-        bytes32 r,
-        bytes32 s
-    ) external {
+    function permit(address owner, address spender, uint256 value, uint256 deadline, uint8 v, bytes32 r, bytes32 s)
+        external
+    {
         if (owner == address(0)) revert ZeroAddress();
         if (spender == address(0)) revert ZeroAddress();
         // Low-s enforcement per EIP-2612 (anti-malleability)
@@ -425,9 +419,7 @@ contract IDRCToken is
         if (r == 0) revert InvalidSignature("zero r");
 
         uint256 nonce = _nonces[owner];
-        bytes32 structHash = keccak256(
-            abi.encode(PERMIT_TYPEHASH, owner, spender, value, nonce, deadline)
-        );
+        bytes32 structHash = keccak256(abi.encode(PERMIT_TYPEHASH, owner, spender, value, nonce, deadline));
         // EIP-191 prefix: "" = 0x1901
         bytes32 hash = keccak256(abi.encodePacked(hex"1901", _domainSeparator, structHash));
         address signer = ecrecover(hash, v, r, s);
@@ -443,7 +435,7 @@ contract IDRCToken is
     function _transfer(address from, address to, uint256 amount) internal {
         if (from == address(0)) revert ERC20InvalidSender(from);
         if (to == address(0)) revert ERC20InvalidReceiver(to);
-        
+
         // Blacklist checks
         if (isBlacklisted[from]) revert BlacklistedAccount(from);
         if (isBlacklisted[to]) revert BlacklistedAccount(to);

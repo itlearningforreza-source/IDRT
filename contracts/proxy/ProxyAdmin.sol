@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IProxyAdmin} from "../interfaces/IUpgradeable.sol";
-import {IUUPSUpgradeable} from "../interfaces/IUpgradeable.sol";
-import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
-import {ERC1967Utils} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.sol";
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import { IProxyAdmin } from "../interfaces/IUpgradeable.sol";
+import { IUUPSUpgradeable } from "../interfaces/IUpgradeable.sol";
+import { ERC1967Proxy } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import { ERC1967Utils } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 
 /**
  * @title ProxyAdmin
@@ -20,7 +20,7 @@ contract ProxyAdmin is Ownable, IProxyAdmin {
     // Storage
     mapping(string => address) private _proxies;
 
-    constructor(address initialOwner) Ownable(initialOwner) {}
+    constructor(address initialOwner) Ownable(initialOwner) { }
 
     // ============================================================
     // Proxy Management
@@ -67,11 +67,7 @@ contract ProxyAdmin is Ownable, IProxyAdmin {
      * @param implementation New implementation address
      * @param data Calldata for initialization
      */
-    function upgradeAndCall(
-        address proxy,
-        address implementation,
-        bytes calldata data
-    ) external override onlyOwner {
+    function upgradeAndCall(address proxy, address implementation, bytes calldata data) external override onlyOwner {
         require(proxy != address(0), "ProxyAdmin: zero proxy address");
         require(implementation != address(0), "ProxyAdmin: zero implementation address");
 
@@ -90,7 +86,7 @@ contract ProxyAdmin is Ownable, IProxyAdmin {
 
         // Use low-level call to change admin on transparent proxy
         bytes memory data = abi.encodeWithSelector(bytes4(keccak256("changeAdmin(address)")), newAdmin);
-        (bool success, ) = proxy.call(data);
+        (bool success,) = proxy.call(data);
         require(success, "ProxyAdmin: changeAdmin failed");
         emit ProxyAdminChanged(address(this), newAdmin);
     }

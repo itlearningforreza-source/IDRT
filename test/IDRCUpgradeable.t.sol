@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test, console} from "forge-std/Test.sol";
-import {IDRCUpgradeable} from "../contracts/upgrade/IDRCUpgradeable.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {MultisigWallet} from "../contracts/multisig/MultisigWallet.sol";
-import {ProofOfReserve} from "../contracts/reserve/ProofOfReserve.sol";
-import {BridgeVault} from "../contracts/bridge/BridgeVault.sol";
-import {BridgeRelayer} from "../contracts/bridge/BridgeRelayer.sol";
-import {UUPSProxy} from "../contracts/proxy/UUPSProxy.sol";
-import {ProxyAdmin} from "../contracts/proxy/ProxyAdmin.sol";
+import { Test, console } from "forge-std/Test.sol";
+import { IDRCUpgradeable } from "../contracts/upgrade/IDRCUpgradeable.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { MultisigWallet } from "../contracts/multisig/MultisigWallet.sol";
+import { ProofOfReserve } from "../contracts/reserve/ProofOfReserve.sol";
+import { BridgeVault } from "../contracts/bridge/BridgeVault.sol";
+import { BridgeRelayer } from "../contracts/bridge/BridgeRelayer.sol";
+import { UUPSProxy } from "../contracts/proxy/UUPSProxy.sol";
+import { ProxyAdmin } from "../contracts/proxy/ProxyAdmin.sol";
 
 contract IDRCUpgradeableTest is Test {
     IDRCToken token;
@@ -29,13 +29,23 @@ contract IDRCUpgradeableTest is Test {
         multisig = new MultisigWallet(signers, 2, 3600);
 
         IDRCToken implementation = new IDRCToken();
-        implementation.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10**18);
+        implementation.initialize(
+            "IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10 ** 18
+        );
         proxyAdmin = new ProxyAdmin(address(multisig));
 
         // Initialize proxy with token constructor args
         bytes memory initData = abi.encodeWithSignature(
             "initialize(string,string,address,address,address,address,address,address,uint256)",
-            "IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10**18
+            "IDR Coin",
+            "IDRC",
+            admin,
+            admin,
+            admin,
+            admin,
+            admin,
+            admin,
+            10_000_000_000 * 10 ** 18
         );
         proxy = new UUPSProxy(address(implementation), initData);
 
@@ -43,7 +53,7 @@ contract IDRCUpgradeableTest is Test {
 
         // Deploy upgradeable contract directly (not through proxy for these tests)
         upgradeable = new IDRCUpgradeable();
-        upgradeable.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10**18);
+        upgradeable.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10 ** 18);
 
         // Grant upgradeable contract minter/burner roles on the proxied token
         bytes32 MINTER_ROLE = token.MINTER_ROLE();

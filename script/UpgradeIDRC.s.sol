@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Script} from "forge-std/Script.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {UUPSProxy} from "../contracts/proxy/UUPSProxy.sol";
-import {ProxyAdmin} from "../contracts/proxy/ProxyAdmin.sol";
-import {console2} from "forge-std/console2.sol";
+import { Script } from "forge-std/Script.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { UUPSProxy } from "../contracts/proxy/UUPSProxy.sol";
+import { ProxyAdmin } from "../contracts/proxy/ProxyAdmin.sol";
+import { console2 } from "forge-std/console2.sol";
 
 /**
  * @title UpgradeIDRC

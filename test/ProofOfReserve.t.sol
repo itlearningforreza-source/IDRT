@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test, console} from "forge-std/Test.sol";
-import {ProofOfReserve} from "../contracts/reserve/ProofOfReserve.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {MultisigWallet} from "../contracts/multisig/MultisigWallet.sol";
-import {IProofOfReserve} from "../contracts/interfaces/IReserve.sol";
+import { Test, console } from "forge-std/Test.sol";
+import { ProofOfReserve } from "../contracts/reserve/ProofOfReserve.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { MultisigWallet } from "../contracts/multisig/MultisigWallet.sol";
+import { IProofOfReserve } from "../contracts/interfaces/IReserve.sol";
 
 contract ProofOfReserveTest is Test {
     ProofOfReserve reserve;
     IDRCToken token;
     MultisigWallet multisig;
-    
+
     address admin = address(0x1);
     address oracle;
     address auditor = address(0x3);
@@ -46,17 +46,26 @@ contract ProofOfReserveTest is Test {
         view
         returns (bytes32)
     {
-        bytes32 structHash = keccak256(abi.encode(
-            keccak256("Attestation(uint256 fiatBalanceIdr,uint256 timestamp,uint256 chainId,address reserveContract)"),
-            fiatBalance_, timestamp_, chainId_, reserveContract_
-        ));
-        bytes32 domainSeparator = keccak256(abi.encode(
-            keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-            keccak256("IDRC ProofOfReserve"),
-            keccak256("1"),
-            block.chainid,
-            reserveContract_
-        ));
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256(
+                    "Attestation(uint256 fiatBalanceIdr,uint256 timestamp,uint256 chainId,address reserveContract)"
+                ),
+                fiatBalance_,
+                timestamp_,
+                chainId_,
+                reserveContract_
+            )
+        );
+        bytes32 domainSeparator = keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256("IDRC ProofOfReserve"),
+                keccak256("1"),
+                block.chainid,
+                reserveContract_
+            )
+        );
         return keccak256(abi.encodePacked(hex"1901", domainSeparator, structHash));
     }
 
@@ -113,7 +122,7 @@ contract ProofOfReserveTest is Test {
         vm.prank(admin);
         reserve.addOracleSigner(newOracle);
         assertEq(reserve.oracleSignerCount(), 2);
-        
+
         vm.prank(admin);
         reserve.removeOracleSigner(newOracle);
         assertFalse(reserve.isOracleSigner(newOracle));
@@ -130,7 +139,7 @@ contract ProofOfReserveTest is Test {
         address newOracle = address(0x100);
         vm.prank(admin);
         reserve.addOracleSigner(newOracle);
-        
+
         vm.prank(admin);
         reserve.setThreshold(2);
         assertEq(reserve.requiredSignatures(), 2);
@@ -183,17 +192,19 @@ contract ProofOfReserveTest is Test {
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
         address reserveContract_ = address(reserve);
-        
+
         // Create attestation hash
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         // Sign with oracle key
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
-        
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
+
         assertEq(reserve.fiatBalanceIdr(), fiatBalance_);
         assertEq(reserve.lastOracleUpdate(), timestamp_);
     }
@@ -202,32 +213,36 @@ contract ProofOfReserveTest is Test {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.expectEmit(true, true, false, true);
         emit IProofOfReserve.FiatBalanceUpdated(fiatBalance_, oracle, timestamp_, 1);
-        
+
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
     }
 
     function testSubmitAttestationNonOracleReverts() public {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(user, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(user);
         vm.expectRevert();
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(user), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(user), _bytesArray(signature_)
+        );
     }
 
     function testSubmitAttestationInsufficientSignaturesReverts() public {
@@ -235,99 +250,116 @@ contract ProofOfReserveTest is Test {
         address oracle2 = address(0x100);
         vm.prank(admin);
         reserve.addOracleSigner(oracle2);
-        
+
         // Set threshold to 2
         vm.prank(admin);
         reserve.setThreshold(2);
-        
+
         // Submit with only 1 signature
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
         vm.expectRevert();
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
     }
 
     function testSubmitAttestationDuplicateSignerReverts() public {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
         vm.expectRevert();
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray2(oracle, oracle), _bytesArray2(signature_, signature_));
+        reserve.submitAttestation(
+            fiatBalance_,
+            timestamp_,
+            chainId_,
+            address(reserve),
+            _sigArray2(oracle, oracle),
+            _bytesArray2(signature_, signature_)
+        );
     }
 
     function testSubmitAttestationInvalidSignerReverts() public {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(user, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
         vm.expectRevert();
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(user), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(user), _bytesArray(signature_)
+        );
     }
 
     function testSubmitAttestationExpiredReverts() public {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp - 3 hours; // Expired
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
         vm.expectRevert();
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
     }
 
     function testSubmitAttestationFutureTimestampReverts() public {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp + 2 minutes; // Future timestamp
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
         vm.expectRevert();
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
     }
 
     function testSubmitAttestationZeroBalanceReverts() public {
         uint256 fiatBalance_ = 0;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
         vm.expectRevert();
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
     }
 
     function testSubmitAttestationValueTooLargeReverts() public {
@@ -342,7 +374,9 @@ contract ProofOfReserveTest is Test {
 
         vm.prank(oracle);
         vm.expectRevert();
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
     }
 
     // ===========================================
@@ -362,7 +396,8 @@ contract ProofOfReserveTest is Test {
         reserve.submitAuditProof(hash, reportedFiat);
 
         // Check audit report
-        (uint256 seq, bytes32 proofHash, uint256 fiat, address submittedBy, uint256 timestamp) = reserve.getAuditReport(1);
+        (uint256 seq, bytes32 proofHash, uint256 fiat, address submittedBy, uint256 timestamp) =
+            reserve.getAuditReport(1);
         assertEq(seq, 1);
         assertEq(proofHash, hash);
         assertEq(fiat, reportedFiat);
@@ -400,26 +435,28 @@ contract ProofOfReserveTest is Test {
     function testCheckStaleness() public {
         // No oracle update yet - should be stale
         assertTrue(reserve.checkStaleness(1 hours));
-        
+
         // Submit attestation
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
-        
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
+
         // Should not be stale immediately
         assertFalse(reserve.checkStaleness(1 hours));
-        
+
         // Warp time forward past staleness threshold
         vm.warp(block.timestamp + 2 hours);
-        
+
         // Should be stale now
         assertTrue(reserve.checkStaleness(1 hours));
     }
@@ -439,7 +476,9 @@ contract ProofOfReserveTest is Test {
         bytes memory signature_ = abi.encodePacked(r, s, v);
 
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
 
         // Fresh: not stale
         assertFalse(reserve.isStale(1 hours));
@@ -471,7 +510,9 @@ contract ProofOfReserveTest is Test {
         bytes memory signature_ = abi.encodePacked(r, s, v);
 
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
 
         assertFalse(reserve.paused());
 
@@ -491,23 +532,25 @@ contract ProofOfReserveTest is Test {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
-        
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
+
         // Warp time forward past staleness threshold
         vm.warp(block.timestamp + 2 hours);
-        
+
         // Trigger circuit breaker
         vm.prank(admin);
         reserve.triggerCircuitBreaker(1 hours);
         assertTrue(reserve.paused());
-        
+
         // Reset circuit breaker
         vm.prank(admin);
         reserve.resetCircuitBreaker();
@@ -519,15 +562,17 @@ contract ProofOfReserveTest is Test {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
-        
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
+
         // Try to trigger circuit breaker when not stale
         vm.prank(admin);
         vm.expectRevert();
@@ -542,21 +587,23 @@ contract ProofOfReserveTest is Test {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
-        
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
+
         // Test with zero supply
         assertEq(reserve.reserveRatio(0), type(uint256).max);
-        
+
         // Test with supply equal to fiat
         assertEq(reserve.reserveRatio(fiatBalance_), 1e18);
-        
+
         // Test with half supply
         assertEq(reserve.reserveRatio(fiatBalance_ / 2), 2e18);
     }
@@ -565,21 +612,23 @@ contract ProofOfReserveTest is Test {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
-        
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
+
         // Should be fully collateralised at 1:1
         assertTrue(reserve.isFullyCollateralised(fiatBalance_));
-        
+
         // Should be fully collateralised at 1:2 (200%)
         assertTrue(reserve.isFullyCollateralised(fiatBalance_ / 2));
-        
+
         // Should NOT be fully collateralised at 2:1 (50%)
         assertFalse(reserve.isFullyCollateralised(fiatBalance_ * 2));
     }
@@ -588,23 +637,23 @@ contract ProofOfReserveTest is Test {
         uint256 fiatBalance_ = 1000000 * 1e18;
         uint256 timestamp_ = block.timestamp;
         uint256 chainId_ = 11155111;
-        
+
         bytes32 digest = _attestationDigest(fiatBalance_, timestamp_, chainId_, address(reserve));
-        
+
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(oracle, digest);
         bytes memory signature_ = abi.encodePacked(r, s, v);
-        
+
         vm.prank(oracle);
-        reserve.submitAttestation(fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_));
-        
+        reserve.submitAttestation(
+            fiatBalance_, timestamp_, chainId_, address(reserve), _sigArray(oracle), _bytesArray(signature_)
+        );
+
         assertTrue(reserve.checkCollateralisation(fiatBalance_));
     }
 
     // ===========================================
     // AUDIT PROOF TESTS
     // ===========================================
-
-
 
     function testMultipleAuditProofs() public {
         // Grant auditor role first
@@ -652,7 +701,6 @@ contract ProofOfReserveTest is Test {
     // ORACLE SIGNER MANAGEMENT TESTS
     // ===========================================
 
-
     function testAddOracleSignerZeroAddressReverts() public {
         vm.prank(admin);
         vm.expectRevert();
@@ -664,7 +712,6 @@ contract ProofOfReserveTest is Test {
         vm.expectRevert();
         reserve.addOracleSigner(oracle);
     }
-
 
     function testRemoveOracleSignerNotSignerReverts() public {
         vm.prank(admin);
@@ -678,7 +725,4 @@ contract ProofOfReserveTest is Test {
         vm.expectRevert();
         reserve.removeOracleSigner(oracle);
     }
-
-
-
 }

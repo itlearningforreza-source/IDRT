@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test, console} from "forge-std/Test.sol";
-import {UUPSProxy} from "../contracts/proxy/UUPSProxy.sol";
-import {ProxyAdmin} from "../contracts/proxy/ProxyAdmin.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {MultisigWallet} from "../contracts/multisig/MultisigWallet.sol";
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import { Test, console } from "forge-std/Test.sol";
+import { UUPSProxy } from "../contracts/proxy/UUPSProxy.sol";
+import { ProxyAdmin } from "../contracts/proxy/ProxyAdmin.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { MultisigWallet } from "../contracts/multisig/MultisigWallet.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 
 contract UUPSProxyTest is Test {
     UUPSProxy proxy;
@@ -26,13 +26,23 @@ contract UUPSProxyTest is Test {
 
         // Deploy implementation via initialize (no constructor args)
         implementation = new IDRCToken();
-        implementation.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10**18);
+        implementation.initialize(
+            "IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10 ** 18
+        );
         proxyAdmin = new ProxyAdmin(address(multisig));
 
         // Initialize proxy with token initialize function
         bytes memory initData = abi.encodeWithSignature(
             "initialize(string,string,address,address,address,address,address,address,uint256)",
-            "IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10**18
+            "IDR Coin",
+            "IDRC",
+            admin,
+            admin,
+            admin,
+            admin,
+            admin,
+            admin,
+            10_000_000_000 * 10 ** 18
         );
         proxy = new UUPSProxy(address(implementation), initData);
 
@@ -87,7 +97,7 @@ contract UUPSProxyTest is Test {
 
         // Call mint via fallback (direct call to proxy)
         vm.prank(admin);
-        (bool success, ) = address(proxy).call(abi.encodeWithSignature("mint(address,uint256)", user1, 500 ether));
+        (bool success,) = address(proxy).call(abi.encodeWithSignature("mint(address,uint256)", user1, 500 ether));
         assertEq(success, true);
 
         assertEq(token.balanceOf(user1), 500 ether);
@@ -114,7 +124,9 @@ contract UUPSProxyTest is Test {
     function testNonUpgraderCannotUpgrade() public {
         // Deploy V2
         IDRCToken implementationV2 = new IDRCToken();
-        implementationV2.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10**18);
+        implementationV2.initialize(
+            "IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10 ** 18
+        );
 
         // user1 doesn't have UPGRADER_ROLE
         vm.prank(user1);
@@ -125,13 +137,13 @@ contract UUPSProxyTest is Test {
 
 // Mock contracts for testing
 contract ProofOfReserve {
-    function initialize(address, address, address) external {}
+    function initialize(address, address, address) external { }
 }
 
 contract BridgeVault {
-    function initialize(address, address, address, address, uint256) external {}
+    function initialize(address, address, address, address, uint256) external { }
 }
 
 contract BridgeRelayer {
-    function initialize(address, address, address, address) external {}
+    function initialize(address, address, address, address) external { }
 }

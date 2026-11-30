@@ -19,11 +19,7 @@ interface IMultisig {
     event OwnerChanged(address indexed prevOwner, address indexed newOwner);
 
     // Transaction lifecycle
-    function submitTransaction(
-        address to,
-        uint256 value,
-        bytes calldata data
-    ) external returns (uint256 transactionId);
+    function submitTransaction(address to, uint256 value, bytes calldata data) external returns (uint256 transactionId);
 
     function confirmTransaction(uint256 transactionId) external;
     function revokeConfirmation(uint256 transactionId) external;
@@ -31,19 +27,19 @@ interface IMultisig {
 
     // Transaction queries
     function getTransactionCount() external view returns (uint256);
-    function transactions(uint256 transactionId) external view returns (
-        address to,
-        uint256 value,
-        bytes memory data,
-        bool executed,
-        uint256 confirmationsRequired
-    );
-    function getConfirmations(uint256 transactionId) external view returns (address[] memory confirmations, bool executed);
+    function transactions(uint256 transactionId)
+        external
+        view
+        returns (address to, uint256 value, bytes memory data, bool executed, uint256 confirmationsRequired);
+    function getConfirmations(uint256 transactionId)
+        external
+        view
+        returns (address[] memory confirmations, bool executed);
     function isConfirmed(uint256 transactionId) external view returns (bool);
-    function getTransactionIds(
-        uint256 from,
-        uint256 to
-    ) external view returns (uint256[] memory pending, uint256[] memory confirmed, uint256[] memory executed);
+    function getTransactionIds(uint256 from, uint256 to)
+        external
+        view
+        returns (uint256[] memory pending, uint256[] memory confirmed, uint256[] memory executed);
 
     // Owner management
     function getOwners() external view returns (address[] memory);

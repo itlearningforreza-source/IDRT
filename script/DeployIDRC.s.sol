@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Script} from "forge-std/Script.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {UUPSProxy} from "../contracts/proxy/UUPSProxy.sol";
-import {ProxyAdmin} from "../contracts/proxy/ProxyAdmin.sol";
-import {MultisigWallet} from "../contracts/multisig/MultisigWallet.sol";
-import {ProofOfReserve} from "../contracts/reserve/ProofOfReserve.sol";
-import {BridgeVault} from "../contracts/bridge/BridgeVault.sol";
-import {BridgeRelayer} from "../contracts/bridge/BridgeRelayer.sol";
-import {console2} from "forge-std/console2.sol";
+import { Script } from "forge-std/Script.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { UUPSProxy } from "../contracts/proxy/UUPSProxy.sol";
+import { ProxyAdmin } from "../contracts/proxy/ProxyAdmin.sol";
+import { MultisigWallet } from "../contracts/multisig/MultisigWallet.sol";
+import { ProofOfReserve } from "../contracts/reserve/ProofOfReserve.sol";
+import { BridgeVault } from "../contracts/bridge/BridgeVault.sol";
+import { BridgeRelayer } from "../contracts/bridge/BridgeRelayer.sol";
+import { console2 } from "forge-std/console2.sol";
 
 /**
  * @title DeployIDRC
@@ -21,7 +21,7 @@ contract DeployIDRC is Script {
     // ============================================================
     string public constant TOKEN_NAME = "IDR Coin";
     string public constant TOKEN_SYMBOL = "IDRC";
-    uint256 public constant SUPPLY_CAP = 10_000_000_000 * 10**18; // 10B IDRC
+    uint256 public constant SUPPLY_CAP = 10_000_000_000 * 10 ** 18; // 10B IDRC
     uint256 public constant MULTISIG_THRESHOLD = 2;
     uint256 public constant MULTISIG_TIMELOCK = 0; // seconds
 
@@ -62,11 +62,7 @@ contract DeployIDRC is Script {
         // 1. Deploy Multisig Wallet
         // ============================================================
         console2.log("\n[1/7] Deploying MultisigWallet...");
-        MultisigWallet multisig = new MultisigWallet(
-            multisigOwners,
-            MULTISIG_THRESHOLD,
-            MULTISIG_TIMELOCK
-        );
+        MultisigWallet multisig = new MultisigWallet(multisigOwners, MULTISIG_THRESHOLD, MULTISIG_TIMELOCK);
         console2.log("MultisigWallet deployed at:", address(multisig));
 
         // ============================================================

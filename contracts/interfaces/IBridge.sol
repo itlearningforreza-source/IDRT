@@ -13,25 +13,14 @@ interface IBridgeVault {
         uint256 amount,
         uint256 dstChainId
     );
-    event TokensReleased(
-        uint256 indexed bridgeNonce,
-        address indexed recipient,
-        uint256 amount
-    );
+    event TokensReleased(uint256 indexed bridgeNonce, address indexed recipient, uint256 amount);
     event ChainRegistered(uint256 chainId, address vault);
 
-    function lock(
-        address token,
-        address recipient,
-        uint256 amount,
-        uint256 dstChainId
-    ) external returns (uint256 bridgeNonce);
+    function lock(address token, address recipient, uint256 amount, uint256 dstChainId)
+        external
+        returns (uint256 bridgeNonce);
 
-    function release(
-        address token,
-        uint256 bridgeNonce,
-        address recipient
-    ) external;
+    function release(address token, uint256 bridgeNonce, address recipient) external;
 
     function relayer() external view returns (address);
     function chainId() external view returns (uint256);
@@ -45,11 +34,7 @@ interface IBridgeVault {
  */
 interface IBridgeRelayer {
     event MessageRelayed(
-        address indexed recipient,
-        uint256 amount,
-        bytes32 messageId,
-        uint256 srcChainId,
-        uint256 dstChainId
+        address indexed recipient, uint256 amount, bytes32 messageId, uint256 srcChainId, uint256 dstChainId
     );
     event RelayerUpdated(address indexed oldRelayer, address indexed newRelayer);
     event VerifierSet(address indexed verifier);
@@ -94,19 +79,11 @@ interface IBridgeCoordinator {
         uint256 amount
     );
 
-    function registerChain(
-        uint256 chainId,
-        address vault,
-        address token
-    ) external;
+    function registerChain(uint256 chainId, address vault, address token) external;
 
-    function transfer(
-        uint256 srcChainId,
-        uint256 dstChainId,
-        address sender,
-        address recipient,
-        uint256 amount
-    ) external returns (uint256 bridgeNonce);
+    function transfer(uint256 srcChainId, uint256 dstChainId, address sender, address recipient, uint256 amount)
+        external
+        returns (uint256 bridgeNonce);
 
     function completeTransfer(
         uint256 bridgeNonce,

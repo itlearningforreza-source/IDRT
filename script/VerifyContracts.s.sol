@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Script} from "forge-std/Script.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {MultisigWallet} from "../contracts/multisig/MultisigWallet.sol";
-import {ProofOfReserve} from "../contracts/reserve/ProofOfReserve.sol";
-import {BridgeVault} from "../contracts/bridge/BridgeVault.sol";
-import {BridgeRelayer} from "../contracts/bridge/BridgeRelayer.sol";
-import {ProxyAdmin} from "../contracts/proxy/ProxyAdmin.sol";
-import {UUPSProxy} from "../contracts/proxy/UUPSProxy.sol";
-import {console2} from "forge-std/console2.sol";
+import { Script } from "forge-std/Script.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { MultisigWallet } from "../contracts/multisig/MultisigWallet.sol";
+import { ProofOfReserve } from "../contracts/reserve/ProofOfReserve.sol";
+import { BridgeVault } from "../contracts/bridge/BridgeVault.sol";
+import { BridgeRelayer } from "../contracts/bridge/BridgeRelayer.sol";
+import { ProxyAdmin } from "../contracts/proxy/ProxyAdmin.sol";
+import { UUPSProxy } from "../contracts/proxy/UUPSProxy.sol";
+import { console2 } from "forge-std/console2.sol";
 
 /**
  * @title VerifyContracts

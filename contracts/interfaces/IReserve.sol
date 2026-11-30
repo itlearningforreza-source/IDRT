@@ -9,14 +9,18 @@ interface IProofOfReserve {
     // ============================================================
     // Events
     // ============================================================
-    event AuditProofSubmitted(uint256 indexed seq, bytes32 indexed proofHash, uint256 reportedFiatIdr, address indexed submittedBy);
-    event FiatBalanceUpdated(uint256 indexed newBalanceIdr, address indexed submittedBy, uint256 timestamp, uint256 signaturesCount);
+    event AuditProofSubmitted(
+        uint256 indexed seq, bytes32 indexed proofHash, uint256 reportedFiatIdr, address indexed submittedBy
+    );
+    event FiatBalanceUpdated(
+        uint256 indexed newBalanceIdr, address indexed submittedBy, uint256 timestamp, uint256 signaturesCount
+    );
     event OracleSignerAdded(address indexed signer);
     event OracleSignerRemoved(address indexed signer);
     event ThresholdUpdated(uint256 oldThreshold, uint256 newThreshold);
     event CircuitBreakerTriggered(uint256 lastUpdate, uint256 stalenessThreshold);
     event AdminTransition(address indexed oldAdmin, address indexed newAdmin);
-    
+
     // ============================================================
     // Errors
     // ============================================================
@@ -41,7 +45,7 @@ interface IProofOfReserve {
     error ValueTooLarge(uint256 value, uint256 max);
     error AttestationStale(uint256 timestamp, uint256 lastAccepted);
     error SignatureMalformed();
-    
+
     // ============================================================
     // Admin Functions
     // ============================================================
@@ -51,7 +55,7 @@ interface IProofOfReserve {
     function setThreshold(uint256 threshold) external;
     function setOracle(address oracle) external;
     function setAdmin(address admin) external;
-    
+
     // ============================================================
     // Oracle Functions (Threshold Signatures)
     // ============================================================
@@ -63,7 +67,7 @@ interface IProofOfReserve {
         address[] memory signers,
         bytes[] memory signatures
     ) external;
-    
+
     // ============================================================
     // Circuit Breaker & Staleness
     // ============================================================
@@ -71,7 +75,7 @@ interface IProofOfReserve {
     function isStale(uint256 stalenessThreshold) external view returns (bool);
     function triggerCircuitBreaker(uint256 stalenessThreshold) external;
     function resetCircuitBreaker() external;
-    
+
     // ============================================================
     // View Functions
     // ============================================================
@@ -88,18 +92,21 @@ interface IProofOfReserve {
     function requiredSignatures() external view returns (uint256);
     function oracleSignerCount() external view returns (uint256);
     function isOracleSigner(address signer) external view returns (bool);
-    function latestAttestation() external view returns (
-        uint256 fiatBalanceIdr,
-        uint256 timestamp,
-        uint256 chainId,
-        address reserveContract,
-        address[] memory signers,
-        bytes[] memory signatures
-    );
+    function latestAttestation()
+        external
+        view
+        returns (
+            uint256 fiatBalanceIdr,
+            uint256 timestamp,
+            uint256 chainId,
+            address reserveContract,
+            address[] memory signers,
+            bytes[] memory signatures
+        );
     function attestationValidity() external view returns (uint256);
     function admin() external view returns (address);
     function MIN_RESERVE_RATIO() external view returns (uint256);
-    
+
     // ============================================================
     // Audit Reports
     // ============================================================

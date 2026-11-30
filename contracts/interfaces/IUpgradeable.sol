@@ -39,8 +39,23 @@ interface IIDRCUpgradeable {
     event MigrationCompleted(uint256 indexed fromVersion, uint256 indexed toVersion);
 
     function VERSION() external view returns (uint256);
-    function initializeV2(address admin, address minter, address pauser, address upgrader, address burner, address blacklister) external;
-    function initializeV3(address admin, address minter, address pauser, address upgrader, address burner, address blacklister, uint256 supplyCap) external;
+    function initializeV2(
+        address admin,
+        address minter,
+        address pauser,
+        address upgrader,
+        address burner,
+        address blacklister
+    ) external;
+    function initializeV3(
+        address admin,
+        address minter,
+        address pauser,
+        address upgrader,
+        address burner,
+        address blacklister,
+        uint256 supplyCap
+    ) external;
     function migrateFromV1() external;
     function migrateFromV2() external;
 }

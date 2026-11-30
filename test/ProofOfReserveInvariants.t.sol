@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test} from "forge-std/Test.sol";
-import {ProofOfReserve} from "../contracts/reserve/ProofOfReserve.sol";
+import { Test } from "forge-std/Test.sol";
+import { ProofOfReserve } from "../contracts/reserve/ProofOfReserve.sol";
 
 /**
  * @title ProofOfReserveInvariantTest
@@ -107,17 +107,26 @@ contract ProofOfReserveInvariantTest is Test {
         view
         returns (bytes32)
     {
-        bytes32 structHash = keccak256(abi.encode(
-            keccak256("Attestation(uint256 fiatBalanceIdr,uint256 timestamp,uint256 chainId,address reserveContract)"),
-            fiatBalance_, timestamp_, chainId_, reserveContract_
-        ));
-        bytes32 domainSeparator = keccak256(abi.encode(
-            keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-            keccak256("IDRC ProofOfReserve"),
-            keccak256("1"),
-            block.chainid,
-            reserveContract_
-        ));
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256(
+                    "Attestation(uint256 fiatBalanceIdr,uint256 timestamp,uint256 chainId,address reserveContract)"
+                ),
+                fiatBalance_,
+                timestamp_,
+                chainId_,
+                reserveContract_
+            )
+        );
+        bytes32 domainSeparator = keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256("IDRC ProofOfReserve"),
+                keccak256("1"),
+                block.chainid,
+                reserveContract_
+            )
+        );
         return keccak256(abi.encodePacked(hex"1901", domainSeparator, structHash));
     }
 }

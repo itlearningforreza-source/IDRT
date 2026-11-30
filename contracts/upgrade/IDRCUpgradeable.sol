@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IIDRCUpgradeable} from "../interfaces/IUpgradeable.sol";
-import {IDRCToken} from "../token/IDRCToken.sol";
-import {Context} from "@openzeppelin/contracts/utils/Context.sol";
+import { IIDRCUpgradeable } from "../interfaces/IUpgradeable.sol";
+import { IDRCToken } from "../token/IDRCToken.sol";
+import { Context } from "@openzeppelin/contracts/utils/Context.sol";
 
 /**
  * @title IDRCUpgradeable
@@ -12,7 +12,7 @@ import {Context} from "@openzeppelin/contracts/utils/Context.sol";
  */
 contract IDRCUpgradeable is IDRCToken, IIDRCUpgradeable {
     // _msgSender is inherited from IDRCToken (which overrides Context)
-    
+
     // ============================================================
     // Version Constants
     // ============================================================
@@ -37,7 +37,7 @@ contract IDRCUpgradeable is IDRCToken, IIDRCUpgradeable {
     // Constructor
     // ============================================================
     // Minimal constructor - all initialization in initialize()
-    constructor() {}
+    constructor() { }
 
     // ============================================================
     // Initializer (for UUPS Proxy)
@@ -56,7 +56,7 @@ contract IDRCUpgradeable is IDRCToken, IIDRCUpgradeable {
     ) public virtual override {
         // Call parent initialize (which has the initializer modifier)
         super.initialize(name_, symbol_, admin, minter, pauser, upgrader, burner, blacklister, supplyCap_);
-        
+
         _initializedVersion = VERSION_V3;
     }
 

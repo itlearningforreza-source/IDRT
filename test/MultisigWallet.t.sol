@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test, console} from "forge-std/Test.sol";
-import {MultisigWallet} from "../contracts/multisig/MultisigWallet.sol";
-import {IMultisig} from "../contracts/interfaces/IMultisig.sol";
+import { Test, console } from "forge-std/Test.sol";
+import { MultisigWallet } from "../contracts/multisig/MultisigWallet.sol";
+import { IMultisig } from "../contracts/interfaces/IMultisig.sol";
 
 contract MultisigWalletTest is Test {
     MultisigWallet multisig;
@@ -71,7 +71,8 @@ contract MultisigWalletTest is Test {
         vm.prank(signers[0]);
         multisig.submitTransaction(target, 1 ether, data);
 
-        (address to, uint256 value, bytes memory txData, bool executed, uint256 confirmationsRequired) = multisig.transactions(0);
+        (address to, uint256 value, bytes memory txData, bool executed, uint256 confirmationsRequired) =
+            multisig.transactions(0);
         assertEq(to, target);
         assertEq(value, 1 ether);
         assertEq(txData, data);
@@ -498,7 +499,8 @@ contract MultisigWalletTest is Test {
         vm.prank(signers[0]);
         multisig.submitTransaction(address(c1), 0, data);
 
-        (uint256[] memory pending, uint256[] memory confirmed, uint256[] memory executed) = multisig.getTransactionIds(0, 10);
+        (uint256[] memory pending, uint256[] memory confirmed, uint256[] memory executed) =
+            multisig.getTransactionIds(0, 10);
         assertEq(pending.length, 1);
         assertEq(pending[0], 0);
         assertEq(confirmed.length, 0);
@@ -520,7 +522,8 @@ contract MultisigWalletTest is Test {
         vm.prank(signers[1]);
         multisig.confirmTransaction(0);
 
-        (uint256[] memory pending, uint256[] memory confirmed, uint256[] memory executed) = multisig.getTransactionIds(0, 10);
+        (uint256[] memory pending, uint256[] memory confirmed, uint256[] memory executed) =
+            multisig.getTransactionIds(0, 10);
         assertEq(pending.length, 1);
         assertEq(confirmed.length, 1);
         assertEq(executed.length, 0);
@@ -558,5 +561,5 @@ contract TestContract {
         value = _value;
     }
 
-    receive() external payable {}
+    receive() external payable { }
 }

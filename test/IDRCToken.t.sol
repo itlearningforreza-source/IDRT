@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test, console} from "forge-std/Test.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {MultisigWallet} from "../contracts/multisig/MultisigWallet.sol";
-import {ProofOfReserve} from "../contracts/reserve/ProofOfReserve.sol";
-import {BridgeVault} from "../contracts/bridge/BridgeVault.sol";
-import {BridgeRelayer} from "../contracts/bridge/BridgeRelayer.sol";
+import { Test, console } from "forge-std/Test.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { MultisigWallet } from "../contracts/multisig/MultisigWallet.sol";
+import { ProofOfReserve } from "../contracts/reserve/ProofOfReserve.sol";
+import { BridgeVault } from "../contracts/bridge/BridgeVault.sol";
+import { BridgeRelayer } from "../contracts/bridge/BridgeRelayer.sol";
 
 contract IDRCTokenTest is Test {
     IDRCToken token;
@@ -30,8 +30,8 @@ contract IDRCTokenTest is Test {
     function setUp() public {
         // Remember keys for addresses we need to sign with
         // Using simple private keys for testing - the address is derived from the private key
-        user1 = vm.addr(uint256(0x10));  // address derived from private key 0x10
-        user2 = vm.addr(uint256(0x11));  // address derived from private key 0x11
+        user1 = vm.addr(uint256(0x10)); // address derived from private key 0x10
+        user2 = vm.addr(uint256(0x11)); // address derived from private key 0x11
         admin = vm.addr(uint256(0x1));
         minter = vm.addr(uint256(0x2));
         burner = vm.addr(uint256(0x3));
@@ -41,15 +41,15 @@ contract IDRCTokenTest is Test {
         relayerAddr = vm.addr(uint256(0x7));
 
         // Remember the private keys for signing
-        vm.rememberKey(uint256(0x10));  // user1
-        vm.rememberKey(uint256(0x11));  // user2
-        vm.rememberKey(uint256(0x1));   // admin
-        vm.rememberKey(uint256(0x2));   // minter
-        vm.rememberKey(uint256(0x3));   // burner
-        vm.rememberKey(uint256(0x4));   // pauser
-        vm.rememberKey(uint256(0x5));   // blacklister
-        vm.rememberKey(uint256(0x6));   // oracle
-        vm.rememberKey(uint256(0x7));   // relayerAddr
+        vm.rememberKey(uint256(0x10)); // user1
+        vm.rememberKey(uint256(0x11)); // user2
+        vm.rememberKey(uint256(0x1)); // admin
+        vm.rememberKey(uint256(0x2)); // minter
+        vm.rememberKey(uint256(0x3)); // burner
+        vm.rememberKey(uint256(0x4)); // pauser
+        vm.rememberKey(uint256(0x5)); // blacklister
+        vm.rememberKey(uint256(0x6)); // oracle
+        vm.rememberKey(uint256(0x7)); // relayerAddr
 
         signers = [admin, minter, burner];
 
@@ -60,7 +60,9 @@ contract IDRCTokenTest is Test {
 
         // Deploy implementation contracts (using constructor - no proxy in these tests)
         token = new IDRCToken();
-        token.initialize("IDR Coin", "IDRC", admin, minter, pauser, admin, burner, blacklister, 10_000_000_000 * 10**18);
+        token.initialize(
+            "IDR Coin", "IDRC", admin, minter, pauser, admin, burner, blacklister, 10_000_000_000 * 10 ** 18
+        );
 
         address[] memory oracleSigners = new address[](1);
         oracleSigners[0] = oracle;
@@ -239,7 +241,7 @@ contract IDRCTokenTest is Test {
         bytes32 badR = r ^ bytes32(uint256(0x1));
 
         vm.prank(user2);
-        vm.expectRevert(IDRCToken.InvalidSignature.selector);
+        vm.expectRevert(abi.encodeWithSelector(IDRCToken.InvalidSignature.selector, "invalid signer"));
         token.permit(user1, user2, value, deadline, v, badR, s);
     }
 
@@ -272,7 +274,7 @@ contract IDRCTokenTest is Test {
 
         // Second permit with same nonce - should fail
         vm.prank(user2);
-        vm.expectRevert(IDRCToken.InvalidSignature.selector);
+        vm.expectRevert(abi.encodeWithSelector(IDRCToken.InvalidSignature.selector, "invalid signer"));
         token.permit(user1, user2, value, deadline, v, r, s);
     }
 
@@ -299,10 +301,11 @@ contract IDRCTokenTest is Test {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1, digest);
 
         // Create high-s signature by using secp256k1n - s
-        bytes32 highS = bytes32(uint256(0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141) - uint256(s));
+        bytes32 highS =
+            bytes32(uint256(0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141) - uint256(s));
 
         vm.prank(user2);
-        vm.expectRevert(IDRCToken.InvalidSignature.selector);
+        vm.expectRevert(abi.encodeWithSelector(IDRCToken.InvalidSignature.selector, "high s"));
         token.permit(user1, user2, value, deadline, v, r, highS);
     }
 
@@ -330,7 +333,7 @@ contract IDRCTokenTest is Test {
 
         // Use invalid v value
         vm.prank(user2);
-        vm.expectRevert(IDRCToken.InvalidSignature.selector);
+        vm.expectRevert(abi.encodeWithSelector(IDRCToken.InvalidSignature.selector, "invalid v"));
         token.permit(user1, user2, value, deadline, 29, r, s);
     }
 
@@ -485,11 +488,7 @@ contract IDRCTokenTest is Test {
 
     function testMultisigCanExecuteMint() public {
         // Propose mint via multisig
-        bytes memory data = abi.encodeWithSignature(
-            "mint(address,uint256)",
-            user1,
-            1000 ether
-        );
+        bytes memory data = abi.encodeWithSignature("mint(address,uint256)", user1, 1000 ether);
 
         // Signer 1 submits
         vm.prank(signers[0]);

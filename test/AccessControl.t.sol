@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test, console} from "forge-std/Test.sol";
-import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
-import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
+import { Test, console } from "forge-std/Test.sol";
+import { AccessControl } from "@openzeppelin/contracts/access/AccessControl.sol";
+import { IAccessControl } from "@openzeppelin/contracts/access/IAccessControl.sol";
 
 // Mock contract for testing AccessControl
 contract MockAccessControl is AccessControl {
@@ -83,7 +83,7 @@ contract AccessControlTest is Test {
     function testRenounceRoleWrongCallerReverts() public {
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);
-        
+
         vm.prank(user2);
         vm.expectRevert(IAccessControl.AccessControlBadConfirmation.selector);
         accessControl.renounceRole(MINTER_ROLE, user1);
@@ -152,16 +152,16 @@ contract AccessControlTest is Test {
     function testRenounceRoleSelfOnly() public {
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);
-        
+
         // user1 can renounce their own role
         vm.prank(user1);
         accessControl.renounceRole(MINTER_ROLE, user1);
         assertEq(accessControl.hasRole(MINTER_ROLE, user1), false);
-        
+
         // Grant again
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);
-        
+
         // user2 cannot renounce user1's role
         vm.prank(user2);
         vm.expectRevert(IAccessControl.AccessControlBadConfirmation.selector);
@@ -188,7 +188,7 @@ contract AccessControlTest is Test {
     function testRenounceRoleEmitsEvent() public {
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);
-        
+
         vm.prank(user1);
         vm.expectEmit(true, true, false, true);
         emit IAccessControl.RoleRevoked(MINTER_ROLE, user1, user1);
@@ -203,7 +203,7 @@ contract AccessControlTest is Test {
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);
         assertEq(accessControl.hasRole(MINTER_ROLE, user1), true);
-        
+
         // Second grant should not revert but also not double-emit
         vm.prank(admin);
         accessControl.grantRole(MINTER_ROLE, user1);

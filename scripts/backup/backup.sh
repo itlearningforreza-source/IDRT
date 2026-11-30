@@ -15,7 +15,8 @@ RAW="$BACKUP_DIR/idrt-$TIMESTAMP.sql"
 OUT="$RAW"
 
 echo "[backup] dumping -> $RAW"
-pg_dump "$DATABASE_URL" --no-owner --no-acl --format=plain --file="$RAW"
+# Filter out transaction_timeout (PostgreSQL 18+ feature not in 16)
+pg_dump "$DATABASE_URL" --no-owner --no-acl --format=plain | grep -v '^SET transaction_timeout' > "$RAW"
 
 # Encrypt at rest. Prefer age; fall back to gpg. Fail if no encryption tool/key.
 if command -v age >/dev/null 2>&1 && [[ -n "${BACKUP_AGE_RECIPIENT:-}" ]]; then

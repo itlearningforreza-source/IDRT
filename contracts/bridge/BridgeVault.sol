@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IBridgeVault} from "../interfaces/IBridge.sol";
-import {IERC20} from "../interfaces/IERC20.sol";
-import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
-import {Context} from "@openzeppelin/contracts/utils/Context.sol";
+import { IBridgeVault } from "../interfaces/IBridge.sol";
+import { IERC20 } from "../interfaces/IERC20.sol";
+import { AccessControl } from "@openzeppelin/contracts/access/AccessControl.sol";
+import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import { Pausable } from "@openzeppelin/contracts/utils/Pausable.sol";
+import { Context } from "@openzeppelin/contracts/utils/Context.sol";
 
 /**
  * @title BridgeVault
@@ -130,12 +130,13 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
      *      user's tokens because msg.sender is the sole authorized spender.
      *      Finality wait is enforced for destination chains that require it.
      */
-    function lock(
-        address token,
-        address recipient,
-        uint256 amount,
-        uint256 dstChainId
-    ) external override nonReentrant whenNotPaused returns (uint256 bridgeNonce) {
+    function lock(address token, address recipient, uint256 amount, uint256 dstChainId)
+        external
+        override
+        nonReentrant
+        whenNotPaused
+        returns (uint256 bridgeNonce)
+    {
         if (recipient == address(0)) revert UnauthorizedRecipient();
         if (amount == 0) revert ZeroAmount();
         if (dstChainId == chainId) revert SameChain(dstChainId);
@@ -145,9 +146,8 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
         address sender = msg.sender;
 
         // Transfer user funds into the vault (allowance-based, no mint/burn)
-        (bool success, bytes memory data) = token.call(
-            abi.encodeWithSelector(IERC20.transferFrom.selector, sender, address(this), amount)
-        );
+        (bool success, bytes memory data) =
+            token.call(abi.encodeWithSelector(IERC20.transferFrom.selector, sender, address(this), amount));
         if (!success) {
             if (data.length > 0) {
                 // Surface the original revert reason
@@ -177,9 +177,8 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
         bridgeNonce = _nonce;
         if (_messageByNonce[bridgeNonce]) revert NonceAlreadyProcessed(bridgeNonce);
 
-        bytes32 messageId = keccak256(
-            abi.encodePacked(chainId, address(this), sender, token, amount, bridgeNonce, block.timestamp)
-        );
+        bytes32 messageId =
+            keccak256(abi.encodePacked(chainId, address(this), sender, token, amount, bridgeNonce, block.timestamp));
         if (_messageIdExists(messageId)) revert NonceAlreadyProcessed(bridgeNonce);
 
         BridgeMessage memory msg_;
@@ -209,11 +208,13 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
     // ============================================================
     // Release (Mint on Source Chain - for reverse bridge)
     // ============================================================
-    function release(
-        address token,
-        uint256 bridgeNonce,
-        address recipient
-    ) external override onlyRole(RELAYER_ROLE) nonReentrant whenNotPaused {
+    function release(address token, uint256 bridgeNonce, address recipient)
+        external
+        override
+        onlyRole(RELAYER_ROLE)
+        nonReentrant
+        whenNotPaused
+    {
         if (recipient == address(0)) revert UnauthorizedRecipient();
         if (_lockedAmounts[bridgeNonce] == 0) revert NonceNotFound(bridgeNonce);
         if (_processedNonces[bridgeNonce]) revert NonceAlreadyProcessed(bridgeNonce);
@@ -222,9 +223,7 @@ contract BridgeVault is IBridgeVault, AccessControl, ReentrancyGuard, Pausable {
         _processedNonces[bridgeNonce] = true;
         _totalLocked -= amount;
 
-        (bool success, bytes memory data) = token.call(
-            abi.encodeWithSelector(IERC20.mint.selector, recipient, amount)
-        );
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(IERC20.mint.selector, recipient, amount));
         if (!success) {
             if (data.length > 0) {
                 assembly {

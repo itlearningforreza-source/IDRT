@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test, console} from "forge-std/Test.sol";
-import {BridgeVault} from "../contracts/bridge/BridgeVault.sol";
-import {IDRCToken} from "../contracts/token/IDRCToken.sol";
-import {IBridgeVault} from "../contracts/interfaces/IBridge.sol";
+import { Test, console } from "forge-std/Test.sol";
+import { BridgeVault } from "../contracts/bridge/BridgeVault.sol";
+import { IDRCToken } from "../contracts/token/IDRCToken.sol";
+import { IBridgeVault } from "../contracts/interfaces/IBridge.sol";
 
 contract BridgeVaultTest is Test {
     BridgeVault vault;
@@ -19,7 +19,7 @@ contract BridgeVaultTest is Test {
     function setUp() public {
         vm.startPrank(admin);
         token = new IDRCToken();
-        token.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10**18);
+        token.initialize("IDR Coin", "IDRC", admin, admin, admin, admin, admin, admin, 10_000_000_000 * 10 ** 18);
         vault = new BridgeVault(CHAIN_ID, relayer);
         token.grantRole(token.MINTER_ROLE(), address(vault));
         token.grantRole(token.BURNER_ROLE(), address(vault));
@@ -98,9 +98,10 @@ contract BridgeVaultTest is Test {
         _mintViaAdmin(user1, 1000 ether);
 
         vm.prank(relayer); // an attacker with relayer role tries the old path
-        (bool ok, ) = address(vault).call(
-            abi.encodeWithSignature("lock(address,address,uint256,uint256)", address(token), user2, 500 ether, 137)
-        );
+        (bool ok,) = address(vault)
+            .call(
+                abi.encodeWithSignature("lock(address,address,uint256,uint256)", address(token), user2, 500 ether, 137)
+            );
         assertFalse(ok); // reverts: no allowance from relayer
 
         assertEq(token.balanceOf(user1), 1000 ether);
@@ -141,7 +142,7 @@ contract BridgeVaultTest is Test {
     function testInvariant_TotalLockedConsistency() public {
         _mintViaAdmin(user1, 10000 ether);
         _approve(user1, 5000 ether);
-        for (uint i = 0; i < 5; i++) {
+        for (uint256 i = 0; i < 5; i++) {
             vm.prank(user1);
             vault.lock(address(token), user2, 1000 ether, 137);
         }

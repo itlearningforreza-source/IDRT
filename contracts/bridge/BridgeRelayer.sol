@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IBridgeRelayer} from "../interfaces/IBridge.sol";
-import {IERC20} from "../interfaces/IERC20.sol";
-import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
-import {Context} from "@openzeppelin/contracts/utils/Context.sol";
+import { IBridgeRelayer } from "../interfaces/IBridge.sol";
+import { IERC20 } from "../interfaces/IERC20.sol";
+import { AccessControl } from "@openzeppelin/contracts/access/AccessControl.sol";
+import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import { Pausable } from "@openzeppelin/contracts/utils/Pausable.sol";
+import { Context } from "@openzeppelin/contracts/utils/Context.sol";
 
 /**
  * @title BridgeRelayer
@@ -184,9 +184,7 @@ contract BridgeRelayer is IBridgeRelayer, AccessControl, ReentrancyGuard, Pausab
         _executedMessages[canonicalHash] = true;
         _executedMessages[messageId] = true;
 
-        (bool success, bytes memory data) = token.call(
-            abi.encodeWithSelector(IERC20.mint.selector, recipient, amount)
-        );
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(IERC20.mint.selector, recipient, amount));
         if (!success) {
             if (data.length > 0) {
                 assembly {
