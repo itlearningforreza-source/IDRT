@@ -2,9 +2,9 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [main, develop]
+    branches: [master]
   pull_request:
-    branches: [main, develop]
+    branches: [master]
 
 env:
   FOUNDRY_VERSION: nightly
@@ -196,20 +196,22 @@ jobs:
 
       - name: Install dependencies
         run: |
-          cd services
-          pip install -r requirements.txt
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install -r services/requirements.txt
           pip install pytest pytest-asyncio pytest-cov httpx
 
       - name: Run Python tests
-        run: |
-          cd services
-          pytest tests/ -v --cov=. --cov-report=xml
+        run: python -m pytest tests/ -v --cov=idrc --cov=services --cov-report=xml
+
+      - name: Type check (mypy idrc)
+        run: mypy idrc
 
       - name: Upload Python coverage
         uses: actions/upload-artifact@v4
         with:
           name: python-coverage
-          path: services/coverage.xml
+          path: coverage.xml
           retention-days: 7
 
   # ===========================================

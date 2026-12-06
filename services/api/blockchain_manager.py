@@ -8,7 +8,7 @@ import json
 import logging
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Any, Tuple
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 from web3 import Web3
@@ -78,6 +78,33 @@ class GasEstimationError(TransactionError):
 class ReorgDetectedError(Exception):
     """Chain reorganization detected"""
     pass
+
+
+def load_contract_addresses_from_deployment(chain_id: int, deployment_file: str) -> Dict[str, str]:
+    """Load contract addresses from a deployment artifact JSON file.
+
+    Tolerates a flat ``{name: address}`` map, a ``{chain_id: {name: address}}`` map,
+    a ``{"contracts": {...}}`` map, or a single Foundry-style artifact. Returns an
+    empty mapping on any read/parse error so callers can fall back to env config.
+    """
+    try:
+        with open(deployment_file, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    contracts: Any = data.get("contracts", data)
+    if isinstance(contracts, dict):
+        chain_key = str(chain_id)
+        if chain_key in contracts and isinstance(contracts[chain_key], dict):
+            contracts = contracts[chain_key]
+    if not isinstance(contracts, dict):
+        return {}
+    if isinstance(contracts.get("address"), str):
+        name = data.get("contractName") or data.get("name") or "Contract"
+        return {name: contracts["address"]}
+    return {k: v for k, v in contracts.items() if isinstance(v, str)}
 
 
 @dataclass
@@ -503,7 +530,7 @@ class BlockchainManager:
             gas_price=tx.get("gasPrice"),
             max_fee_per_gas=tx.get("maxFeePerGas"),
             max_priority_fee_per_gas=tx.get("maxPriorityFeePerGas"),
-            submitted_at=datetime.utcnow(),
+            submitted_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         self._transaction_records[tx_hash] = record
         
@@ -549,7 +576,7 @@ class BlockchainManager:
                 if receipt:
                     record.receipt = dict(receipt)
                     record.block_number = receipt.blockNumber
-                    record.confirmed_at = datetime.utcnow()
+                    record.confirmed_at = datetime.now(timezone.utc).replace(tzinfo=None)
                     
                     if receipt.status == 1:
                         record.status = TransactionStatus.CONFIRMED
@@ -663,8 +690,6 @@ class BlockchainManager:
     
     async def check_for_reorg(self, chain_id: int, last_known_block: int) -> Optional[BlockInfo]:
         """Check if a reorganization has occurred since last known block"""
-        w3 = await self.get_provider(chain_id)
-        
         # Get current block
         current_block = await self.get_block(chain_id)
         
@@ -697,7 +722,6 @@ class BlockchainManager:
     ) -> List[Dict]:
         """Get contract events with reorg-safe pagination"""
         contract = await self.get_contract(contract_name, chain_id)
-        w3 = await self.get_provider(chain_id)
         
         event = getattr(contract.events, event_name)
         

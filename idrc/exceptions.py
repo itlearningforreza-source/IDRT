@@ -51,7 +51,7 @@ class ZeroAddressError(ERC20Error):
 
 
 class ZeroAmountError(ERC20Error):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("IDRC: amount must be > 0")
 
 
@@ -63,12 +63,12 @@ class SupplyCapExceededError(ERC20Error):
 # ── Pausable ─────────────────────────────────────────────────────────────────
 
 class PausedError(IDRCError):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("Pausable: paused")
 
 
 class NotPausedError(IDRCError):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("Pausable: not paused")
 
 
@@ -92,7 +92,7 @@ class NotBlacklistedError(IDRCError):
 # ── Initialiser ──────────────────────────────────────────────────────────────
 
 class AlreadyInitializedError(IDRCError):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("Initializable: contract is already initialized")
 
 
@@ -117,7 +117,7 @@ class PermitError(IDRCError):
 
 
 class PermitExpiredError(PermitError):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("ERC20Permit: expired deadline")
 
 

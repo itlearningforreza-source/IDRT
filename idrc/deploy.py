@@ -54,7 +54,7 @@ class DeploymentResult:
 
 def deploy_idrc(
     deployer: str,
-    multisig_owners: list,
+    multisig_owners: list[str],
     multisig_threshold: int = 3,
     reserve_oracle: str | None = None,
     token_name: str = "IDR Coin",

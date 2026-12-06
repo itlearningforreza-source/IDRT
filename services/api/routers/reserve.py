@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_session_dependency
 from ..auth import get_current_user, require_auditor, require_oracle
+from ..auth import require_blockchain_address
 from ..models import (
     ReserveProofRequest, ReserveOracleUpdateRequest,
     ReserveStatusResponse, AuditReportResponse,
@@ -69,7 +70,7 @@ async def submit_audit_proof(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Submit audit proof hash (requires AUDITOR_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     reserve = await get_reserve_contract(chain_id)
     service = ReserveService(reserve, chain_id)
     tx_hash = await service.submit_audit_proof(
@@ -86,7 +87,7 @@ async def update_fiat_balance(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Update fiat balance from oracle (requires ORACLE_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     reserve = await get_reserve_contract(chain_id)
     service = ReserveService(reserve, chain_id)
     tx_hash = await service.update_fiat_balance(request.new_balance_idr.to_wei(), caller)
@@ -101,7 +102,7 @@ async def set_oracle(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Set new oracle address (requires DEFAULT_ADMIN_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     # Check if caller has admin role
     reserve = await get_reserve_contract(chain_id)
     service = ReserveService(reserve, chain_id)

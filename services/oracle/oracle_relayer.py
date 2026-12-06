@@ -9,7 +9,7 @@ import logging
 import signal
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from dataclasses import dataclass, field
 from enum import Enum
@@ -55,7 +55,7 @@ class OracleAttestation:
     bank_attestation: BankAttestation
     oracle_signatures: Dict[str, str] = field(default_factory=dict)  # oracle_address -> signature
     status: AttestationStatus = AttestationStatus.PENDING
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     submitted_at: Optional[datetime] = None
     tx_hash: Optional[str] = None
 
@@ -80,7 +80,7 @@ class BankCustodianClient:
     """
     Production bank custodian client for BI-FAST/ISO 20022 integration
     """
-    
+
     def __init__(self, config: Dict[str, Any]):
         self.api_url = config.get("api_url", "")
         self.api_key = config.get("api_key", "")
@@ -88,10 +88,10 @@ class BankCustodianClient:
         self.key_path = config.get("key_path", "")
         self.ca_path = config.get("ca_path", "")
         self.timeout = config.get("timeout", 30)
-        
+
         # Expected bank certificate fingerprint for pinning
         self.expected_cert_fingerprint = config.get("expected_cert_fingerprint", "")
-    
+
     async def get_fiat_balance(self) -> BankAttestation:
         """
         Fetch current IDR balance from bank custodian via BI-FAST/ISO 20022
@@ -99,13 +99,13 @@ class BankCustodianClient:
         """
         # In production, this would make a real API call to the bank
         # with mTLS authentication and certificate pinning
-        
+
         logger.info("Fetching fiat balance from bank custodian...")
-        
+
         # Simulate bank API call with proper structure
         # In production, replace with actual BI-FAST/ISO 20022 API call
         mock_balance = await self._mock_bank_call()
-        
+
         # Create attestation structure
         attestation = BankAttestation(
             fiat_balance_idr=mock_balance["balance"],
@@ -117,41 +117,41 @@ class BankCustodianClient:
             bank_id=mock_balance["bank_id"],
             raw_response=mock_balance
         )
-        
+
         # Verify bank signature
         if not self._verify_bank_signature(attestation):
             raise ValueError("Bank signature verification failed")
-        
+
         # Verify certificate fingerprint
         if not self._verify_cert_fingerprint(attestation):
             raise ValueError("Bank certificate fingerprint mismatch")
-        
+
         return attestation
-    
+
     async def _mock_bank_call(self) -> Dict[str, Any]:
         """Mock bank API call - REPLACE WITH REAL BI-FAST INTEGRATION"""
         import random
-        
+
         # Simulate network delay
         await asyncio.sleep(0.5)
-        
+
         # Simulate occasional failures (5% rate)
         if random.random() < 0.05:
             raise ConnectionError("Bank API temporarily unavailable")
-        
+
         base_balance = 10_000_000_000 * 10**18  # 10B IDR in wei
         variation = random.randint(-50_000_000, 50_000_000) * 10**18
-        
+
         return {
             "balance": base_balance + variation,
-            "timestamp": int(datetime.utcnow().timestamp()),
+            "timestamp": int(datetime.now(timezone.utc).replace(tzinfo=None).timestamp()),
             "chain_id": 11155111,  # Sepolia
             "reserve_contract": "0x1234567890123456789012345678901234567890",
             "bank_id": "BI-FAST-001",
             "cert_fingerprint": "sha256:abcdef1234567890...",
             "signature": "0x" + "a" * 130,  # Mock signature
         }
-    
+
     def _verify_bank_signature(self, attestation: BankAttestation) -> bool:
         """Verify bank's digital signature on attestation"""
         # In production: verify using bank's public key from certificate
@@ -160,37 +160,38 @@ class BankCustodianClient:
         if not attestation.bank_signature or attestation.bank_signature == "0x" + "a" * 130:
             logger.warning("Using mock bank signature - NOT FOR PRODUCTION")
             return True
-        
+
         # Real implementation:
         # 1. Load bank's X.509 certificate
         # 2. Extract public key
         # 3. Verify signature over attestation data
         # 4. Check certificate chain to trusted root
         return True
-    
+
     def _verify_cert_fingerprint(self, attestation: BankAttestation) -> bool:
         """Verify bank certificate fingerprint"""
-        expected = "sha256:abcdef1234567890..."  # Configured expected fingerprint
         if not self.expected_cert_fingerprint:
             logger.warning("No expected cert fingerprint configured")
             return True
-        
+
         if attestation.bank_cert_fingerprint != self.expected_cert_fingerprint:
             logger.error(f"Certificate fingerprint mismatch: expected {self.expected_cert_fingerprint}, got {attestation.bank_cert_fingerprint}")
             return False
-        
+
+        return True
+
         return True
 
 
 class OracleSigner:
     """Manages oracle's signing keys and signature creation"""
-    
+
     def __init__(self, private_key: str, address: str, chain_id: int, reserve_contract: str):
         self.account = Account.from_key(private_key)
         self.address = Web3.to_checksum_address(address)
         self.chain_id = chain_id
         self.reserve_contract = Web3.to_checksum_address(reserve_contract)
-        
+
         # EIP-712 domain for attestations
         self.domain = {
             "name": "IDRC ProofOfReserve",
@@ -198,7 +199,7 @@ class OracleSigner:
             "chainId": chain_id,
             "verifyingContract": Web3.to_checksum_address("0x..."),  # Will be set from contract
         }
-        
+
         self.attestation_type = {
             "Attestation": [
                 {"name": "fiatBalanceIdr", "type": "uint256"},
@@ -207,16 +208,9 @@ class OracleSigner:
                 {"name": "reserveContract", "type": "address"},
             ]
         }
-    
+
     def sign_attestation(self, fiat_balance_idr: int, timestamp: int, chain_id: int, reserve_contract: str) -> str:
         """Sign an attestation using EIP-712"""
-        message = {
-            "fiatBalanceIdr": fiat_balance_idr,
-            "timestamp": timestamp,
-            "chainId": chain_id,
-            "reserveContract": reserve_contract,
-        }
-        
         # Create EIP-712 structured data
         structured_data = {
             "types": {
@@ -247,34 +241,34 @@ class OracleSigner:
                 "reserveContract": reserve_contract,
             }
         }
-        
+
         # Sign using eth_account
         signed = self.account.sign_structured_data(
             primitive=structured_data,
             # Note: eth_account.sign_structured_data handles EIP-712 encoding
         )
-        
+
         return signed.signature.hex()
 
 
 class OracleRelayer:
     """Production-grade oracle relayer with threshold signatures"""
-    
+
     def __init__(self, config: OracleConfig):
         self.config = config
         self.settings = get_settings()
-        
+
         # Initialize Web3 with failover
         self.w3 = None
         self._init_provider()
-        
+
         self.account = Account.from_key(config.oracle_private_key)
         self.oracle_address = Web3.to_checksum_address(config.oracle_address)
-        
+
         # Load reserve contract
         self.reserve = None
         self._init_contract()
-        
+
         # Bank client - read from secret files
         bank_api_key = _get_env_or_secret("BANK_API_KEY", "/run/secrets/bank_api_key")
         bank_cert_fingerprint = _get_env_or_secret("BANK_CERT_FINGERPRINT", "/run/secrets/bank_cert_fingerprint")
@@ -284,7 +278,7 @@ class OracleRelayer:
             "api_key": bank_api_key,
             "expected_cert_fingerprint": bank_cert_fingerprint,
         })
-        
+
         # Oracle signer
         self.signer = OracleSigner(
             config.oracle_private_key,
@@ -292,7 +286,7 @@ class OracleRelayer:
             config.chain_id,
             config.reserve_address
         )
-        
+
         # State
         self.running = False
         self.last_update = None
@@ -305,7 +299,7 @@ class OracleRelayer:
             "bank_failures": 0,
             "last_error": None,
         }
-    
+
     def _init_provider(self):
         """Initialize Web3 provider with failover"""
         # Try each RPC URL until one works
@@ -319,16 +313,16 @@ class OracleRelayer:
             except Exception as e:
                 logger.warning(f"RPC {url} failed: {e}")
                 continue
-        
+
         raise ConnectionError("All RPC endpoints failed")
-    
+
     def _init_contract(self):
         """Load ProofOfReserve contract"""
         abi_path = os.getenv("ABI_PATH", "./out")
         try:
             with open(f"{abi_path}/ProofOfReserve.sol/ProofOfReserve.json") as f:
                 artifact = json.load(f)
-            
+
             self.reserve = self.w3.eth.contract(
                 address=Web3.to_checksum_address(self.config.reserve_address),
                 abi=artifact["abi"]
@@ -339,10 +333,10 @@ class OracleRelayer:
                 address=Web3.to_checksum_address(self.config.reserve_address),
                 abi=self._get_minimal_abi()
             )
-    
+
     def _get_minimal_abi(self) -> list:
         return [
-            {"inputs": [{"name": "fiatBalanceIdr", "type": "uint256"}, {"name": "timestamp", "type": "uint256"}, 
+            {"inputs": [{"name": "fiatBalanceIdr", "type": "uint256"}, {"name": "timestamp", "type": "uint256"},
                         {"name": "chainId", "type": "uint256"}, {"name": "reserveContract", "type": "address"},
                         {"name": "signers", "type": "address[]"}, {"name": "signatures", "type": "bytes[]"}],
              "name": "submitAttestation", "outputs": [], "stateMutability": "nonpayable", "type": "function"},
@@ -350,22 +344,15 @@ class OracleRelayer:
             {"inputs": [], "name": "lastOracleUpdate", "outputs": [{"type": "uint256"}], "stateMutability": "view", "type": "function"},
             {"inputs": [], "name": "requiredSignatures", "outputs": [{"type": "uint256"}], "stateMutability": "view", "type": "function"},
         ]
-    
+
     async def fetch_bank_attestation(self) -> Any:
         """Fetch attestation from bank custodian"""
         logger.info("Fetching fiat balance from bank custodian...")
         return await self.bank_client.get_fiat_balance()
-    
+
     async def create_oracle_signature(self, bank_attestation: Any) -> str:
         """Create oracle's signature for the attestation"""
         # Create EIP-712 signature
-        message = {
-            "fiatBalanceIdr": bank_attestation.fiat_balance_idr,
-            "timestamp": bank_attestation.timestamp,
-            "chainId": bank_attestation.chain_id,
-            "reserveContract": bank_attestation.reserve_contract,
-        }
-        
         # EIP-712 structured data
         structured_data = {
             "types": {
@@ -396,24 +383,24 @@ class OracleRelayer:
                 "reserveContract": bank_attestation.reserve_contract,
             }
         }
-        
+
         # Sign using eth_account
         signed = self.w3.eth.account.sign_structured_data(
             self.config.oracle_private_key,
             structured_data
         )
-        
+
         return signed.signature.hex()
-    
+
     async def submit_attestation(self, bank_attestation: Any, oracle_signatures: Dict[str, str]) -> str:
         """Submit complete attestation with all oracle signatures to blockchain"""
         signers = list(oracle_signatures.keys())
         signatures = [oracle_signatures[addr] for addr in signers]
-        
+
         logger.info(f"Submitting attestation with {len(signers)} signatures...")
-        
+
         nonce = self.w3.eth.get_transaction_count(self.oracle_address)
-        
+
         tx = self.reserve.functions.submitAttestation(
             bank_attestation.fiat_balance_idr,
             bank_attestation.timestamp,
@@ -428,81 +415,81 @@ class OracleRelayer:
             "gasPrice": self.w3.eth.gas_price,
             "chainId": self.config.chain_id
         })
-        
+
         signed_tx = self.w3.eth.account.sign_transaction(tx, self.config.oracle_private_key)
         tx_hash = self.w3.eth.send_raw_transaction(signed_tx.rawTransaction)
-        
+
         # Wait for receipt
         receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
-        
+
         if receipt.status == 1:
             logger.info(f"Attestation submitted successfully. Tx: {tx_hash.hex()}")
             return tx_hash.hex()
         else:
             raise Exception(f"Transaction failed: {tx_hash.hex()}")
-    
+
     async def fetch_and_submit(self) -> bool:
         """Complete flow: fetch from bank, sign, submit"""
         try:
             # 1. Fetch bank attestation
             bank_attestation = await self.fetch_bank_attestation()
             logger.info(f"Bank attestation received: {bank_attestation.fiat_balance_idr / 10**18:,.0f} IDR")
-            
+
             # 2. Create our oracle signature
             our_signature = await self.create_oracle_signature(bank_attestation)
-            
+
             # In production: collect signatures from other oracles
             # For now, we'll use our own signature (single oracle mode)
             # In production: implement oracle network communication
             oracle_signatures = {self.oracle_address: our_signature}
-            
+
             # Check if we have enough signatures
             required = self.config.required_signatures
             if len(oracle_signatures) < required:
                 logger.warning(f"Only {len(oracle_signatures)}/{required} signatures. Need more oracle signatures.")
                 # In production: wait for other oracles or trigger alarm
-            
+
             # 3. Submit to blockchain
             tx_hash = await self.submit_attestation(bank_attestation, oracle_signatures)
-            
+
             self.metrics["attestations_submitted"] += 1
-            self.last_update = datetime.utcnow()
+            self.last_update = datetime.now(timezone.utc).replace(tzinfo=None)
             self.consecutive_failures = 0
-            
+
             logger.info(f"Successfully updated reserve. Tx: {tx_hash}")
             return True
-            
+
         except Exception as e:
             logger.error(f"Failed to fetch and submit: {e}")
             self.consecutive_failures += 1
             self.metrics["attestations_failed"] += 1
             self.metrics["last_error"] = str(e)
             return False
-    
+
     async def check_staleness_and_alert(self) -> None:
         """Check if oracle data is stale and trigger alerts"""
         if self.config.staleness_threshold <= 0:
             return
-        
+
         try:
             last_update = self.reserve.functions.lastOracleUpdate().call()
             if last_update == 0:
                 logger.warning("Oracle never updated!")
                 return
-            
+
             staleness = time.time() - last_update
             if staleness > self.config.staleness_threshold:
                 logger.critical(f"ORACLE STALE: Last update {staleness:.0f}s ago (threshold: {self.config.staleness_threshold}s)")
                 self.metrics["last_error"] = f"Oracle stale: {staleness:.0f}s"
-                
+
                 # Trigger circuit breaker if needed
                 if staleness > self.config.staleness_threshold * 2:
                     logger.critical("CRITICAL: Oracle extremely stale, considering circuit breaker")
                     # In production: trigger circuit breaker on contract
-        
+
         except Exception as e:
             logger.error(f"Error checking staleness: {e}")
-    
+
     async def run(self):
         """Main loop"""
         self.running = True
@@ -511,17 +498,17 @@ class OracleRelayer:
         logger.info(f"Poll interval: {self.config.poll_interval}s")
         logger.info(f"Required signatures: {self.config.required_signatures}")
         logger.info(f"Staleness threshold: {self.config.staleness_threshold}s")
-        
+
         while self.running:
             cycle_start = time.time()
-            
+
             try:
                 # Check staleness
                 await self.check_staleness_and_alert()
-                
+
                 # Fetch and submit attestation
                 success = await self.fetch_and_submit()
-                
+
                 if not success:
                     self.consecutive_failures += 1
                     if self.consecutive_failures >= 5:
@@ -529,18 +516,18 @@ class OracleRelayer:
                         # In production: send alert to PagerDuty, Slack, etc.
                 else:
                     self.metrics["attestations_confirmed"] += 1
-                
+
             except Exception as e:
                 logger.error(f"Unexpected error in main loop: {e}")
                 self.consecutive_failures += 1
                 self.metrics["attestations_failed"] += 1
                 self.metrics["last_error"] = str(e)
-            
+
             # Wait for next poll
             cycle_time = time.time() - cycle_start
             sleep_time = max(0, self.config.poll_interval - cycle_time)
             await asyncio.sleep(sleep_time)
-    
+
     def stop(self):
         self.running = False
 
@@ -592,8 +579,6 @@ async def main():
     # Load configuration from environment and secret files
     oracle_private_key = _get_env_or_secret("ORACLE_PRIVATE_KEY", "/run/secrets/oracle_private_key")
     oracle_address = _get_env_or_secret("ORACLE_ADDRESS", "/run/secrets/oracle_address")
-    bank_api_key = _get_env_or_secret("BANK_API_KEY", "/run/secrets/bank_api_key")
-    bank_cert_fingerprint = _get_env_or_secret("BANK_CERT_FINGERPRINT", "/run/secrets/bank_cert_fingerprint")
 
     config = OracleConfig(
         chain_id=int(os.getenv("CHAIN_ID", "11155111")),

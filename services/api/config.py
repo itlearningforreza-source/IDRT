@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "IDRC API"
     APP_VERSION: str = "1.0.0"
     ENVIRONMENT: str = Field(default="development", description="development, staging, production")
-    DEBUG: bool = Field(default=True, description="Enable debug mode")
+    DEBUG: bool = Field(default=False, description="Enable debug mode")
     
     # API
     API_PREFIX: str = "/api/v1"

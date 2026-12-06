@@ -17,7 +17,7 @@ IDRT combines a public website + application, a FastAPI backend, a double-entry 
 - `services/api/` — FastAPI. Auth (JWT, sessions, lockout, TOTP MFA, API keys, password reset), RBAC, rate limiting, idempotency, CORS, secure headers, CSRF defense, request-size limits, structured logs, Prometheus `/metrics`, `/api/v1/health*`, versioned `/api/v1/*`, double-entry `/api/v1/ledger/*`. API docs `/api-docs`.
 - `services/api/alembic/` — proper DB migrations (PostgreSQL). `services/api/database.py` — SQLAlchemy models.
 - `idrc/` — Python reference implementation + simulation.
-- `contracts/` — Solidity 0.8.x. `IDRCToken`, `BridgeVault`, `BridgeRelayer`, `ProofOfReserve`, `MultisigWallet`, `UUPSProxy`, `ProxyAdmin`, `AccessControl`. **Not deployed to any production network. No mainnet deployment.**
+- `contracts/` — Solidity 0.8.x. `IDRCToken`, `BridgeVault`, `BridgeRelayer`, `ProofOfReserve`, `MultisigWallet`, `UUPSProxy`, `ProxyAdmin`, OpenZeppelin `AccessControl` (with `contracts/interfaces/IAccessControl.sol`). **Not deployed to any production network. No mainnet deployment.**
 - `test/` + `tests/` — Foundry + pytest. `scripts/` + `docker/` + `k8s/` + `.github/workflows/` — reproducible infra. `scripts/backup/` — encrypted backup + restore test.
 
 ## Important honesty notes

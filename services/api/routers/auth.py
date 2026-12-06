@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -181,7 +181,7 @@ def _to_public(user: User) -> UserPublic:
         roles=_roles_list(user),
         is_active=bool(user.is_active),
         mfa_enabled=bool(user.mfa_enabled),
-        created_at=user.created_at or datetime.utcnow(),
+        created_at=user.created_at or datetime.now(timezone.utc).replace(tzinfo=None),
     )
 
 
@@ -246,7 +246,7 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
         await _audit(session, None, "auth.login", request, success=False, error="unknown_user")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     if user.locked_until and user.locked_until > now:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -359,7 +359,7 @@ async def forgot_password(body: ForgotPasswordRequest, request: Request, session
         session.add(PasswordResetToken(
             user_id=user.id,
             token_hash=get_api_key_hash(token),
-            expires_at=datetime.utcnow() + timedelta(minutes=PASSWORD_RESET_TTL_MINUTES),
+            expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=PASSWORD_RESET_TTL_MINUTES),
         ))
         await _audit(session, user.id, "auth.forgot_password", request, success=True)
         # NOTE: no email provider configured; token delivery to user is a deployment concern.
@@ -371,7 +371,7 @@ async def reset_password(body: ResetPasswordRequest, request: Request, session: 
     token_hash = get_api_key_hash(body.token)
     result = await session.execute(select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash))
     record = result.scalar_one_or_none()
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     if not record or record.used_at or record.expires_at < now:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token")
     user_result = await session.execute(select(User).where(User.id == record.user_id))
@@ -436,7 +436,7 @@ async def create_api_key(
     raw_key = "idrt_" + secrets.token_urlsafe(32)
     expires_at = None
     if body.expires_in_days:
-        expires_at = datetime.utcnow() + timedelta(days=body.expires_in_days)
+        expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=body.expires_in_days)
     record = APIKey(
         user_id=current_user.id,
         key_hash=get_api_key_hash(raw_key),

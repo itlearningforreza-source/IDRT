@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_session_dependency
 from ..auth import get_current_user, require_relayer, require_relayer_admin
+from ..auth import require_blockchain_address
 from ..models import (
     BridgeTransferRequest, BridgeCompleteRequest,
     BridgeStatusResponse, BridgeTransferResponse,
@@ -49,7 +50,7 @@ async def initiate_transfer(
     current_user = Depends(require_relayer),
 ):
     """Initiate cross-chain transfer (requires RELAYER_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     contracts = await get_bridge_contracts(request.src_chain)
     service = BridgeService(contracts)
 
@@ -71,7 +72,7 @@ async def complete_transfer(
     current_user = Depends(require_relayer_admin),
 ):
     """Complete cross-chain transfer on destination chain (requires RELAYER_ADMIN_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     contracts = await get_bridge_contracts(request.dst_chain)
     service = BridgeService(contracts)
 
@@ -121,7 +122,7 @@ async def set_relayer(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Set new relayer address (requires RELAYER_ADMIN_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     contracts = await get_bridge_contracts(chain_id)
     service = BridgeService(contracts)
 
@@ -139,7 +140,7 @@ async def pause_bridge(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Pause bridge operations"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     contracts = await get_bridge_contracts(chain_id)
     service = BridgeService(contracts)
 
@@ -157,7 +158,7 @@ async def unpause_bridge(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Unpause bridge operations"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     contracts = await get_bridge_contracts(chain_id)
     service = BridgeService(contracts)
 

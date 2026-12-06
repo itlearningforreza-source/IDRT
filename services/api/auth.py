@@ -5,7 +5,7 @@ JWT-based authentication with role-based access control
 import os
 import secrets
 import hashlib
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 
 from fastapi import Depends, HTTPException, status, Request
@@ -32,6 +32,13 @@ def _load_secret_key() -> str:
     A random ephemeral key is generated in development only (tokens do not survive restart).
     """
     key = os.getenv("JWT_SECRET_KEY", "")
+    key_file = os.getenv("JWT_SECRET_KEY_FILE")
+    if not key and key_file:
+        try:
+            with open(key_file, encoding="utf-8") as f:
+                key = f.read().strip()
+        except OSError:
+            key = ""
     environment = os.getenv("ENVIRONMENT", "development").lower()
     if key and key != "change-me" and len(key) >= 32:
         return key
@@ -100,17 +107,17 @@ def get_password_hash(password: str) -> str:
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = datetime.now(timezone.utc).replace(tzinfo=None) + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire, "iat": datetime.utcnow(), "type": "access"})
+        expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire, "iat": datetime.now(timezone.utc).replace(tzinfo=None), "type": "access"})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def create_refresh_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
-    to_encode.update({"exp": expire, "iat": datetime.utcnow(), "type": "refresh"})
+    expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    to_encode.update({"exp": expire, "iat": datetime.now(timezone.utc).replace(tzinfo=None), "type": "refresh"})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -191,7 +198,7 @@ async def get_user_from_api_key(
     api_key_obj = result.scalar_one_or_none()
     if not api_key_obj or not api_key_obj.is_active:
         return None
-    if api_key_obj.expires_at and api_key_obj.expires_at < datetime.utcnow():
+    if api_key_obj.expires_at and api_key_obj.expires_at < datetime.now(timezone.utc).replace(tzinfo=None):
         return None
     user = await get_user_by_id(session, str(api_key_obj.user_id))
     if not user or not user.is_active:
@@ -474,3 +481,15 @@ async def get_optional_user(
         return await get_current_user(request, session)
     except HTTPException:
         return None
+
+
+def require_blockchain_address(current_user: User) -> str:
+    """Return the authenticated user's on-chain address or raise 400.
+
+    Blockchain callers must be a non-empty checksummable address that holds the
+    relevant on-chain role; app-level RBAC alone is not sufficient for `transact`.
+    """
+    address = getattr(current_user, "address", None)
+    if not address or not isinstance(address, str):
+        raise HTTPException(status_code=400, detail="Authenticated user has no blockchain address")
+    return address

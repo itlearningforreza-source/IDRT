@@ -14,7 +14,6 @@ class BridgeService:
 
     async def get_chain_status(self, chain_id: int) -> Dict[str, Any]:
         vault = self.contracts.get(f"vault_{chain_id}")
-        relayer = self.contracts.get(f"relayer_{chain_id}")
         token = self.contracts.get(f"token_{chain_id}")
 
         if not vault:

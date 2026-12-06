@@ -19,6 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from typing import Any
+
 from .exceptions import MissingRoleError
 
 # ─── Well-known roles (mirrors keccak256 hashes in Solidity) ────────────────
@@ -84,7 +86,7 @@ class AccessControl:
             raise ValueError("Admin address must not be empty")
         # role → set of accounts
         self._roles: dict[str, set[str]] = {role: set() for role in ALL_ROLES}
-        self._event_log: list = []
+        self._event_log: list[Any] = []
 
         # Bootstrap: give admin the super-role
         self._roles[DEFAULT_ADMIN_ROLE].add(admin)
@@ -141,7 +143,7 @@ class AccessControl:
     # ── Introspection ────────────────────────────────────────────────────────
 
     @property
-    def events(self) -> list:
+    def events(self) -> list[Any]:
         return list(self._event_log)
 
     def __repr__(self) -> str:

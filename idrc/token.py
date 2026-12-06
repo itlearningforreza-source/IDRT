@@ -25,6 +25,8 @@ Roles
 
 from __future__ import annotations
 
+from typing import Any
+
 import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -46,6 +48,7 @@ from .exceptions import (
     NotBlacklistedError,
     NotPausedError,
     PausedError,
+    ERC20Error,
     SupplyCapExceededError,
     ZeroAddressError,
     ZeroAmountError,
@@ -146,14 +149,14 @@ class IDRCToken(ERC20Base):
         self._name: str = ""
         self._symbol: str = ""
         self._total_supply: int = 0
-        self._balances: dict = {}
-        self._allowances: dict = {}
-        self._event_log: list = []
-        self._permit_nonces: dict = {}
+        self._balances: dict[str, int] = {}
+        self._allowances: dict[str, dict[str, int]] = {}
+        self._event_log: list[Any] = []
+        self._permit_nonces: dict[str, int] = {}
         self._domain_separator: str = ""
         self._paused: bool = False
-        self._blacklisted: dict = {}
-        self._access: AccessControl = None  # type: ignore
+        self._blacklisted: dict[str, bool] = {}
+        self._access: AccessControl | None = None
         self._reserve_proof_hash: str = ""
         self._supply_cap: int = 10_000_000_000 * 10**18
 
@@ -197,19 +200,24 @@ class IDRCToken(ERC20Base):
 
         # Access control
         self._access = AccessControl(admin=admin)
-        self._access.grant_role(MINTER_ROLE, minter, caller=admin)
-        self._access.grant_role(PAUSER_ROLE, pauser, caller=admin)
-        self._access.grant_role(UPGRADER_ROLE, upgrader, caller=admin)
+        self._ac().grant_role(MINTER_ROLE, minter, caller=admin)
+        self._ac().grant_role(PAUSER_ROLE, pauser, caller=admin)
+        self._ac().grant_role(UPGRADER_ROLE, upgrader, caller=admin)
         # Burner defaults to minter if not specified (common pattern)
-        self._access.grant_role(BURNER_ROLE, burner or minter, caller=admin)
+        self._ac().grant_role(BURNER_ROLE, burner or minter, caller=admin)
         # Blacklister defaults to admin if not specified
-        self._access.grant_role(BLACKLISTER_ROLE, blacklister or admin, caller=admin)
+        self._ac().grant_role(BLACKLISTER_ROLE, blacklister or admin, caller=admin)
 
         # Reserve proof
         self._reserve_proof_hash = ""
         self._supply_cap = 10_000_000_000 * 10**18
 
         self._initialized = True
+
+    def _ac(self) -> AccessControl:
+        if self._access is None:
+            raise ERC20Error("IDRC: token not initialized")
+        return self._access
 
     # ── Pausable ──────────────────────────────────────────────────────────────
 
@@ -219,7 +227,7 @@ class IDRCToken(ERC20Base):
 
     def pause(self, *, caller: str) -> None:
         """Halt all token transfers. Caller must hold PAUSER_ROLE."""
-        self._access.check_role(PAUSER_ROLE, caller)
+        self._ac().check_role(PAUSER_ROLE, caller)
         if self._paused:
             raise PausedError()
         self._paused = True
@@ -227,7 +235,7 @@ class IDRCToken(ERC20Base):
 
     def unpause(self, *, caller: str) -> None:
         """Resume token transfers. Caller must hold PAUSER_ROLE."""
-        self._access.check_role(PAUSER_ROLE, caller)
+        self._ac().check_role(PAUSER_ROLE, caller)
         if not self._paused:
             raise NotPausedError()
         self._paused = False
@@ -240,11 +248,11 @@ class IDRCToken(ERC20Base):
     # ── Blacklist ─────────────────────────────────────────────────────────────
 
     def is_blacklisted(self, account: str) -> bool:
-        return self._blacklisted.get(account, False)
+        return bool(self._blacklisted.get(account, False))
 
     def blacklist(self, account: str, *, caller: str) -> None:
         """Add `account` to the blacklist. Caller must hold BLACKLISTER_ROLE."""
-        self._access.check_role(BLACKLISTER_ROLE, caller)
+        self._ac().check_role(BLACKLISTER_ROLE, caller)
         if account == ZERO_ADDRESS:
             raise ZeroAddressError("blacklist zero address")
         if self._blacklisted.get(account):
@@ -254,7 +262,7 @@ class IDRCToken(ERC20Base):
 
     def un_blacklist(self, account: str, *, caller: str) -> None:
         """Remove `account` from the blacklist. Caller must hold BLACKLISTER_ROLE."""
-        self._access.check_role(BLACKLISTER_ROLE, caller)
+        self._ac().check_role(BLACKLISTER_ROLE, caller)
         if not self._blacklisted.get(account):
             raise NotBlacklistedError(account)
         self._blacklisted[account] = False
@@ -283,7 +291,7 @@ class IDRCToken(ERC20Base):
         Caller must hold MINTER_ROLE.
         Equivalent to off-chain operator calling mint() after receiving fiat deposit.
         """
-        self._access.check_role(MINTER_ROLE, caller)
+        self._ac().check_role(MINTER_ROLE, caller)
         if to == ZERO_ADDRESS:
             raise ZeroAddressError("mint to zero address")
         if amount <= 0:
@@ -295,7 +303,7 @@ class IDRCToken(ERC20Base):
 
     def set_supply_cap(self, new_cap: int, *, caller: str) -> None:
         """Update the maximum token supply cap. Caller must hold DEFAULT_ADMIN_ROLE."""
-        self._access.check_role(DEFAULT_ADMIN_ROLE, caller)
+        self._ac().check_role(DEFAULT_ADMIN_ROLE, caller)
         self._supply_cap = new_cap
 
     # ── Burning ───────────────────────────────────────────────────────────────
@@ -306,7 +314,7 @@ class IDRCToken(ERC20Base):
         Caller must hold BURNER_ROLE.
         Called after fiat has been sent back to the redeemer.
         """
-        self._access.check_role(BURNER_ROLE, caller)
+        self._ac().check_role(BURNER_ROLE, caller)
         if from_ == ZERO_ADDRESS:
             raise ZeroAddressError("burn from zero address")
         if amount <= 0:
@@ -336,7 +344,7 @@ class IDRCToken(ERC20Base):
         Admin publishes a new reserve proof.
         Caller must hold DEFAULT_ADMIN_ROLE.
         """
-        self._access.check_role(DEFAULT_ADMIN_ROLE, caller)
+        self._ac().check_role(DEFAULT_ADMIN_ROLE, caller)
         self._reserve_proof_hash = new_hash
         self._event_log.append(ReserveProofUpdatedEvent(proof_hash=new_hash))
 
@@ -347,30 +355,30 @@ class IDRCToken(ERC20Base):
         Only accounts with UPGRADER_ROLE may approve a new implementation.
         Called by the Proxy before swapping the implementation reference.
         """
-        self._access.check_role(UPGRADER_ROLE, caller)
+        self._ac().check_role(UPGRADER_ROLE, caller)
 
     # ── Access-control pass-throughs ──────────────────────────────────────────
 
     @property
     def access_control(self) -> AccessControl:
-        return self._access
+        return self._ac()
 
     def grant_role(self, role: str, account: str, *, caller: str) -> None:
-        self._access.grant_role(role, account, caller=caller)
+        self._ac().grant_role(role, account, caller=caller)
 
     def revoke_role(self, role: str, account: str, *, caller: str) -> None:
-        self._access.revoke_role(role, account, caller=caller)
+        self._ac().revoke_role(role, account, caller=caller)
 
     def has_role(self, role: str, account: str) -> bool:
-        return self._access.has_role(role, account)
+        return self._ac().has_role(role, account)
 
     # ── Introspection ─────────────────────────────────────────────────────────
 
     @property
-    def events(self) -> list:
-        return list(self._event_log) + self._access.events
+    def events(self) -> list[Any]:
+        return list(self._event_log) + self._ac().events
 
-    def all_holders(self) -> dict:
+    def all_holders(self) -> dict[str, int]:
         """Return all accounts with a non-zero balance."""
         return {k: v for k, v in self._balances.items() if v > 0}
 

@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from .erc20 import ZERO_ADDRESS, TransferEvent
-from .token import BlacklistedEvent, BurnEvent, MintEvent
+from .token import IDRCToken,  BlacklistedEvent, BurnEvent, MintEvent
 
 if TYPE_CHECKING:
     from .reserve import IDRCReserve
@@ -81,7 +81,7 @@ class IDRCMonitor:
 
     def __init__(
         self,
-        token,
+        token: IDRCToken,
         reserve: IDRCReserve | None = None,
     ) -> None:
         self._token   = token
@@ -95,7 +95,7 @@ class IDRCMonitor:
         self._alerts:           list[AlertEvent]      = []
 
         # Supply history: list of (timestamp, total_supply)
-        self._supply_history: list[tuple] = []
+        self._supply_history: list[tuple[datetime, int]] = []
 
         self._last_synced: datetime | None = None
 
@@ -140,7 +140,7 @@ class IDRCMonitor:
 
     def current_supply(self) -> int:
         """Live total supply from the token contract."""
-        return self._token.total_supply
+        return int(self._token.total_supply)
 
     def holder_count(self) -> int:
         """Number of addresses with a non-zero balance."""
@@ -165,7 +165,7 @@ class IDRCMonitor:
             largest_transfer=largest,
         )
 
-    def top_holders(self, n: int = 10) -> list[tuple]:
+    def top_holders(self, n: int = 10) -> list[tuple[str, int]]:
         """Return top-N holders sorted by balance descending."""
         holders = self._token.all_holders()
         return sorted(holders.items(), key=lambda x: x[1], reverse=True)[:n]
@@ -298,7 +298,7 @@ class IDRCMonitor:
 
     # ── Export ────────────────────────────────────────────────────────────────
 
-    def export_csv_rows(self) -> list[dict]:
+    def export_csv_rows(self) -> list[dict[str, object]]:
         """
         Export mint/burn/transfer events as a list of dicts (Dune CSV format).
         In production: feed into a Postgres table or Dune dataset.

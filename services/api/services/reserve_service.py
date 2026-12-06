@@ -34,7 +34,7 @@ class ReserveService:
 
     async def submit_audit_proof(self, proof_hash: str, reported_fiat: WeiAmount, caller: AddressStr) -> str:
         tx_hash = self.reserve.functions.submitAuditProof(
-            bytes.fromhex(proof_hash[2:]), reported_fiat
+            bytes.fromhex(proof_hash.removeprefix("0x")), reported_fiat
         ).transact({"from": caller})
         self.w3.eth.wait_for_transaction_receipt(tx_hash)
         return tx_hash.hex()

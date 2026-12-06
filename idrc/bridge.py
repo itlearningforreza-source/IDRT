@@ -30,6 +30,8 @@ Classes
 
 from __future__ import annotations
 
+from typing import Any
+
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -121,11 +123,11 @@ class BridgeVault:
         self._relayer_address = relayer_address
         self._locked: dict[int, int] = {}       # bridge_nonce → amount
         self._nonce: int = 0
-        self._event_log: list = []
+        self._event_log: list[Any] = []
 
     def lock(
         self,
-        token,
+        token: Any,
         sender: str,
         recipient: str,
         amount: int,
@@ -166,7 +168,7 @@ class BridgeVault:
         self._event_log.append(event)
         return event
 
-    def release(self, token, bridge_nonce: int, recipient: str) -> BridgeReleaseEvent:
+    def release(self, token: Any, bridge_nonce: int, recipient: str) -> BridgeReleaseEvent:
         """
         Release locked IDRC back to the user (used in reverse-bridge).
         Called by the relayer after burn on destination chain is confirmed.
@@ -192,7 +194,7 @@ class BridgeVault:
         return sum(self._locked.values())
 
     @property
-    def events(self) -> list:
+    def events(self) -> list[Any]:
         return list(self._event_log)
 
     def __repr__(self) -> str:
@@ -216,13 +218,13 @@ class BridgeRelayer:
 
     def __init__(self, relayer_address: str) -> None:
         self._address = relayer_address
-        self._processed: set = set()   # processed bridge nonces (dedup)
-        self._event_log: list = []
+        self._processed: set[tuple[ChainID, int]] = set()   # processed bridge nonces (dedup)
+        self._event_log: list[Any] = []
 
     def relay(
         self,
         lock_event: BridgeLockEvent,
-        dst_token,                 # IDRCToken on destination chain
+        dst_token: Any,               # IDRCToken on destination chain
     ) -> BridgeMintEvent:
         """
         Process a BridgeLockEvent and mint equivalent tokens on dst chain.
@@ -256,7 +258,7 @@ class BridgeRelayer:
         return mint_event
 
     @property
-    def events(self) -> list:
+    def events(self) -> list[Any]:
         return list(self._event_log)
 
     def __repr__(self) -> str:
@@ -299,10 +301,10 @@ class IDRCBridge:
     def __init__(self, relayer_address: str) -> None:
         self._relayer = BridgeRelayer(relayer_address)
         # chain → (vault, token)
-        self._chains: dict[ChainID, tuple] = {}
+        self._chains: dict[ChainID, tuple[BridgeVault, Any]] = {}
 
     def register_chain(
-        self, chain: ChainID, vault: BridgeVault, token
+        self, chain: ChainID, vault: BridgeVault, token: Any
     ) -> None:
         """Register a chain's vault and token contract with the bridge."""
         self._chains[chain] = (vault, token)

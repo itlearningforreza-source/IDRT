@@ -7,14 +7,12 @@ import asyncio
 import logging
 import signal
 import json
-from datetime import datetime
-from typing import Dict, List, Optional, Set
+from typing import Any, Dict, Optional, Set
 from dataclasses import dataclass
 
 from web3 import Web3
 from web3.contract import Contract
 from eth_account import Account
-from eth_typing import ChecksumAddress
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("bridge-relayer")
@@ -101,7 +99,7 @@ class BridgeRelayer:
             if dst_chain == src_chain:
                 continue
             try:
-                relayer = self.relayers[dst_chain]
+                _ = self.relayers[dst_chain]
                 # This would need event indexing in production
                 # For now, we track in memory
             except Exception as e:
@@ -110,7 +108,6 @@ class BridgeRelayer:
     async def poll_chain(self, src_chain: int):
         """Poll source chain for new Lock events"""
         config = self.configs[src_chain]
-        vault = self.vaults[src_chain]
         w3 = self.providers[src_chain]
 
         try:
@@ -238,12 +235,13 @@ class BridgeRelayer:
                 logger.error(f"Error in main loop: {e}")
                 await asyncio.sleep(30)
 
-    def _read_secret_file(path: str) -> Optional[str]:
+
+def _read_secret_file(path: str) -> Optional[str]:
     """Read secret from file if it exists, otherwise return None"""
     try:
         with open(path, 'r') as f:
             return f.read().strip()
-    except FileNotFoundError:
+    except (FileNotFoundError, OSError):
         return None
 
 

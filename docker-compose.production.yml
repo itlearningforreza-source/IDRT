@@ -22,7 +22,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://idrt:${POSTGRES_PASSWORD}@db:5432/idrt
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-["*"]}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-["localhost","127.0.0.1"]}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost"]}
       SITE_URL: ${SITE_URL}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL}
@@ -32,7 +32,6 @@ services:
       MFA_REQUIRED_FOR_PRIVILEGED: ${MFA_REQUIRED_FOR_PRIVILEGED:-true}
       RATE_LIMIT_ENABLED: "true"
       IDEMPOTENCY_ENABLED: "true"
-      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-*}
     expose:
       - "8000"
     networks: [backend, frontend]

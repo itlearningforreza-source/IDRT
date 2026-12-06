@@ -63,8 +63,6 @@ contract MultisigWallet is IMultisig, ReentrancyGuard {
     constructor(address[] memory owners, uint256 threshold, uint256 timelock_) {
         require(owners.length > 0, "Multisig: at least one owner required");
         require(threshold > 0 && threshold <= owners.length, "Multisig: invalid threshold");
-        require(timelock_ >= 0, "Multisig: negative timelock");
-
         _threshold = threshold;
         _timelock = timelock_;
 

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_session_dependency
 from ..auth import get_current_user, require_minter, require_burner, require_pauser, require_blacklister
+from ..auth import require_blockchain_address
 from ..models import (
     TokenMintRequest, TokenBurnRequest, TokenTransferRequest,
     TokenApproveRequest, TokenPermitRequest, TokenInfoResponse,
@@ -77,7 +78,7 @@ async def mint_tokens(
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
     # Caller is derived from authenticated user
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     tx_hash = await service.mint(request.to, request.amount.to_wei(), caller)
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
@@ -93,7 +94,7 @@ async def burn_tokens(
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
     # Caller is derived from authenticated user
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     tx_hash = await service.issuer_burn(request.from_address, request.amount.to_wei(), caller)
     return TransactionResponse(tx_hash=tx_hash, status="PENDING")
 
@@ -107,7 +108,7 @@ async def user_burn(
 ):
     """Burn own IDRC tokens (any holder can call)"""
     # Caller is derived from authenticated user
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     # Verify caller is burning their own tokens
     if caller != request.from_address:
         raise HTTPException(status_code=400, detail="Can only burn own tokens")
@@ -127,7 +128,7 @@ async def transfer_tokens(
 ):
     """Transfer IDRC tokens"""
     # Caller is derived from authenticated user
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     # Verify caller is the sender
     if caller != request.from_address:
         raise HTTPException(status_code=400, detail="Caller must be sender")
@@ -147,7 +148,7 @@ async def approve_spender(
 ):
     """Approve spender allowance"""
     # Caller is derived from authenticated user
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     # Note: In approve, the owner is the caller, so we don't need owner field
     # The request should just have spender and amount
 
@@ -180,7 +181,7 @@ async def pause_token(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Pause all token transfers (requires PAUSER_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
     tx_hash = await service.pause(caller)
@@ -194,7 +195,7 @@ async def unpause_token(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Unpause token transfers (requires PAUSER_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
     tx_hash = await service.unpause(caller)
@@ -209,7 +210,7 @@ async def blacklist_address(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Blacklist an address (requires BLACKLISTER_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
     tx_hash = await service.blacklist(request.account, caller)
@@ -224,7 +225,7 @@ async def unblacklist_address(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Remove address from blacklist (requires BLACKLISTER_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     token = await get_token_contract(chain_id)
     service = TokenService(token, chain_id)
     tx_hash = await service.unblacklist(request.account, caller)

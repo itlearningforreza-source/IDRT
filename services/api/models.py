@@ -2,7 +2,7 @@
 IDRC API Models
 Pydantic models for request/response validation
 """
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
 from typing import Optional, List, Dict, Any
@@ -180,7 +180,7 @@ class BlacklistRequest(BaseModel):
 
 
 class ReserveProofRequest(BaseModel):
-    proof_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$", description="SHA-256 hash of audit report")
+    proof_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$", description="Keccak-256 hash of audit report; must equal keccak256(reportData) for on-chain verifyProof")
     reported_fiat_idr: IDRCAmount = Field(..., gt=0, description="Reported fiat balance in IDR")
     # caller derived from authenticated user
 
@@ -218,7 +218,7 @@ class UpgradeRequest(BaseModel):
 
 class BaseResponse(BaseModel):
     success: bool = True
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class TokenInfoResponse(BaseResponse):
@@ -341,7 +341,7 @@ class PaginatedResponse(BaseModel):
 class WSMessage(BaseModel):
     type: str
     payload: Dict[str, Any]
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class WSSubscription(BaseModel):

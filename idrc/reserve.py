@@ -6,7 +6,7 @@ IDRCReserve — on-chain reserve management module (Section 4.6).
 Handles two proof-of-reserve approaches:
 
 A. Off-chain with Audit Hashes
-   - Auditor submits a SHA-256 hash of the reserve report PDF.
+   - Auditor submits a Keccak-256 hash of the reserve report PDF.
    - Anyone can verify by hashing the PDF themselves.
    - `update_reserve_proof(hash, caller=admin)` stores the hash on-chain.
 
@@ -25,7 +25,9 @@ Usage
 
 from __future__ import annotations
 
-import hashlib
+from typing import Any
+
+from eth_utils.crypto import keccak
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -92,7 +94,7 @@ class IDRCReserve:
         self._fiat_balance_idr: int = 0
         self._last_oracle_update: datetime | None = None
 
-        self._event_log: list = []
+        self._event_log: list[Any] = []
 
     # ── Admin setters ─────────────────────────────────────────────────────────
 
@@ -136,10 +138,11 @@ class IDRCReserve:
     @staticmethod
     def compute_proof_hash(report_bytes: bytes) -> str:
         """
-        Utility: compute the SHA-256 hash of an audit report file.
+        Utility: compute the Keccak-256 hash of an audit report file.
         Pass the raw bytes of the PDF/CSV to get the on-chain proof hash.
+        Returns 0x-prefixed 32-byte hex matching Solidity keccak256 / verifyProof.
         """
-        return hashlib.sha256(report_bytes).hexdigest()
+        return "0x" + keccak(report_bytes).hex()
 
     def verify_proof(self, report_bytes: bytes) -> bool:
         """
@@ -208,11 +211,11 @@ class IDRCReserve:
         return self._last_oracle_update
 
     @property
-    def audit_reports(self) -> list:
+    def audit_reports(self) -> list[AuditReport]:
         return list(self._audit_reports)
 
     @property
-    def events(self) -> list:
+    def events(self) -> list[Any]:
         return list(self._event_log)
 
     # ── Internals ─────────────────────────────────────────────────────────────

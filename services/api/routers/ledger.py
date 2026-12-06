@@ -6,8 +6,9 @@ from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from ..auth import get_current_user, require_admin
 from ..database import (
@@ -18,6 +19,7 @@ from ..services.ledger_service import LedgerService, wei_to_decimal
 from ..models import (
     AccountCreate, AccountResponse,
     JournalEntryCreate, JournalEntryPost, JournalEntryReverse, JournalEntryResponse,
+    JournalLineResponse,
     ReconciliationResponse, FinancialSnapshotResponse,
     DailyReconciliationRequest, FinancialHealthResponse,
     IDRCAmount, WeiAmount
@@ -38,21 +40,21 @@ async def create_account(
 ):
     """Create a new account in the chart of accounts"""
     ledger = LedgerService(session)
-    
+
     # Validate parent exists if provided
     if account.parent_code:
         parent_stmt = select(Account).where(Account.code == account.parent_code)
         parent_result = await session.execute(parent_stmt)
         if not parent_result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Parent account not found")
-    
+
     db_account = await ledger.get_or_create_account(
         code=account.code,
         name=account.name,
         type=AccountType(account.type.value),
         parent_code=account.parent_code
     )
-    
+
     return AccountResponse(
         id=str(db_account.id),
         code=db_account.code,
@@ -80,10 +82,10 @@ async def list_accounts(
     if is_active is not None:
         stmt = stmt.where(Account.is_active == is_active)
     stmt = stmt.order_by(Account.code)
-    
+
     result = await session.execute(stmt)
     accounts = result.scalars().all()
-    
+
     return [
         AccountResponse(
             id=str(acc.id),
@@ -110,10 +112,10 @@ async def get_account(
     stmt = select(Account).where(Account.code == code)
     result = await session.execute(stmt)
     account = result.scalar_one_or_none()
-    
+
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
-    
+
     return AccountResponse(
         id=str(account.id),
         code=account.code,
@@ -137,7 +139,7 @@ async def get_account_balance(
     ledger = LedgerService(session)
     net_balance = await ledger.get_account_net_balance(code)
     debit, credit = await ledger.get_account_balance(code)
-    
+
     return {
         "account_code": code,
         "debit": WeiAmount(debit),
@@ -159,7 +161,7 @@ async def create_journal_entry(
 ):
     """Create a new journal entry (draft)"""
     ledger = LedgerService(session)
-    
+
     lines = [
         {
             "account_code": line.account_code,
@@ -169,7 +171,7 @@ async def create_journal_entry(
         }
         for line in entry.lines
     ]
-    
+
     db_entry = await ledger.create_journal_entry(
         entry_date=entry.entry_date,
         description=entry.description,
@@ -177,10 +179,10 @@ async def create_journal_entry(
         reference_id=entry.reference_id or "",
         lines=lines
     )
-    
+
     await session.commit()
     await session.refresh(db_entry, attribute_names=["lines"])
-    
+
     return await _format_journal_entry(db_entry, session)
 
 
@@ -193,17 +195,17 @@ async def post_journal_entry(
 ):
     """Post a draft journal entry"""
     ledger = LedgerService(session)
-    
+
     try:
         posted_by = UUID(post.posted_by) if post.posted_by else None
     except ValueError:
         posted_by = None
-    
+
     try:
         db_entry = await ledger.post_journal_entry(entry_id, posted_by)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    
+
     return await _format_journal_entry(db_entry, session)
 
 
@@ -216,17 +218,17 @@ async def reverse_journal_entry(
 ):
     """Reverse a posted journal entry"""
     ledger = LedgerService(session)
-    
+
     try:
         reversed_by = UUID(reverse.reversed_by) if reverse.reversed_by else None
     except ValueError:
         reversed_by = None
-    
+
     try:
         reversed_entry = await ledger.reverse_journal_entry(entry_id, reversed_by, reverse.reason)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    
+
     return await _format_journal_entry(reversed_entry, session)
 
 
@@ -242,7 +244,7 @@ async def list_journal_entries(
 ):
     """List journal entries with filters"""
     stmt = select(JournalEntry).options(selectinload(JournalEntry.lines))
-    
+
     if status:
         stmt = stmt.where(JournalEntry.status == status)
     if reference_type:
@@ -251,11 +253,11 @@ async def list_journal_entries(
         stmt = stmt.where(JournalEntry.entry_date >= from_date)
     if to_date:
         stmt = stmt.where(JournalEntry.entry_date <= to_date)
-    
+
     stmt = stmt.order_by(desc(JournalEntry.entry_number)).limit(limit).offset(offset)
     result = await session.execute(stmt)
     entries = result.scalars().all()
-    
+
     return [await _format_journal_entry(entry, session) for entry in entries]
 
 
@@ -270,10 +272,10 @@ async def get_journal_entry(
     )
     result = await session.execute(stmt)
     entry = result.scalar_one_or_none()
-    
+
     if not entry:
         raise HTTPException(status_code=404, detail="Journal entry not found")
-    
+
     return await _format_journal_entry(entry, session)
 
 
@@ -318,7 +320,7 @@ async def list_reconciliations(
 ):
     """List reconciliations with filters"""
     stmt = select(Reconciliation)
-    
+
     if date_from:
         stmt = stmt.where(Reconciliation.reconciliation_date >= date_from)
     if date_to:
@@ -327,11 +329,11 @@ async def list_reconciliations(
         stmt = stmt.where(Reconciliation.type == type)
     if status:
         stmt = stmt.where(Reconciliation.status == status)
-    
+
     stmt = stmt.order_by(desc(Reconciliation.reconciliation_date))
     result = await session.execute(stmt)
     reconciliations = result.scalars().all()
-    
+
     return [
         ReconciliationResponse(
             id=str(r.id),
@@ -363,7 +365,7 @@ async def create_daily_snapshot(
     """Create daily financial snapshot"""
     ledger = LedgerService(session)
     snapshot = await ledger.create_daily_snapshot(snapshot_date)
-    
+
     return FinancialSnapshotResponse(
         id=str(snapshot.id),
         snapshot_date=snapshot.snapshot_date,
@@ -394,18 +396,18 @@ async def list_snapshots(
 ):
     """List financial snapshots"""
     stmt = select(FinancialSnapshot)
-    
+
     if date_from:
         stmt = stmt.where(FinancialSnapshot.snapshot_date >= date_from)
     if date_to:
         stmt = stmt.where(FinancialSnapshot.snapshot_date <= date_to)
     if snapshot_type:
         stmt = stmt.where(FinancialSnapshot.snapshot_type == snapshot_type)
-    
+
     stmt = stmt.order_by(desc(FinancialSnapshot.snapshot_date))
     result = await session.execute(stmt)
     snapshots = result.scalars().all()
-    
+
     return [
         FinancialSnapshotResponse(
             id=str(s.id),
@@ -440,32 +442,32 @@ async def get_financial_health(
 ):
     """Get overall financial health summary"""
     ledger = LedgerService(session)
-    
+
     total_token_liability = await ledger.get_token_liability()
     total_fiat_reserve = await ledger.get_bank_reserve()
     pending_deposits = await ledger.get_pending_deposits()
     pending_withdrawals = await ledger.get_pending_withdrawals()
     encumbered_reserve = await ledger.get_encumbered_reserve()
     fee_revenue = await ledger.get_fee_revenue()
-    
+
     collateralization_ratio_bps = None
     is_fully_collateralized = False
     if total_token_liability > 0:
         collateralization_ratio_bps = int((total_fiat_reserve * 10000) // total_token_liability)
         is_fully_collateralized = collateralization_ratio_bps >= 10000
-    
+
     # Get last reconciliation status
     stmt = select(Reconciliation).order_by(desc(Reconciliation.reconciliation_date)).limit(1)
     result = await session.execute(stmt)
     last_recon = result.scalar_one_or_none()
-    
+
     reconciliation_status = {}
     if last_recon:
         stmt = select(Reconciliation).where(Reconciliation.reconciliation_date == last_recon.reconciliation_date)
         result = await session.execute(stmt)
         recons = result.scalars().all()
         reconciliation_status = {r.type: r.status for r in recons}
-    
+
     return FinancialHealthResponse(
         total_token_liability=IDRCAmount(wei_to_decimal(total_token_liability)),
         total_fiat_reserve=IDRCAmount(wei_to_decimal(total_fiat_reserve)),
@@ -502,7 +504,7 @@ async def _format_journal_entry(entry: JournalEntry, session: AsyncSession) -> J
                 result = await session.execute(stmt)
                 line.account = result.scalar_one_or_none()
         lines = entry.lines
-    
+
     return JournalEntryResponse(
         id=str(entry.id),
         entry_number=entry.entry_number,
@@ -533,7 +535,3 @@ async def _format_journal_entry(entry: JournalEntry, session: AsyncSession) -> J
             for line in lines
         ]
     )
-
-
-# Add selectinload import
-from sqlalchemy.orm import selectinload

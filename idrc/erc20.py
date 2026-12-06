@@ -9,12 +9,14 @@ Mirrors the OpenZeppelin ERC20 contract faithfully:
   - approve / allowance
   - internal _mint / _burn / _transfer / _approve
   - _beforeTokenTransfer hook (overridden by IDRCToken)
-  - EIP-2612 Permit (off-chain approval via ECDSA signatures)
+  - EIP-2612-style Permit (Python simulation uses HMAC-SHA256; production Solidity uses ECDSA)
 
 Token amounts are stored as raw integers (18 decimal places in practice).
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 import hashlib
 import hmac
@@ -82,7 +84,7 @@ class ERC20Base:
         self._total_supply: int = 0
         self._balances: dict[str, int] = {}
         self._allowances: dict[str, dict[str, int]] = {}
-        self._event_log: list = []
+        self._event_log: list[Any] = []
 
         # EIP-2612 permit nonces  (owner → nonce)
         self._permit_nonces: dict[str, int] = {}
@@ -300,7 +302,7 @@ class ERC20Base:
     # ── Utilities ─────────────────────────────────────────────────────────────
 
     @property
-    def events(self) -> list:
+    def events(self) -> list[Any]:
         return list(self._event_log)
 
     def format_amount(self, raw: int) -> str:

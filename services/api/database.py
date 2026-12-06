@@ -4,7 +4,7 @@ Async SQLAlchemy models and session management
 """
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import AsyncGenerator, Optional
 
 from sqlalchemy import (
@@ -44,8 +44,8 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     is_superuser = Column(Boolean, default=False)
     roles = Column(Text, nullable=True)  # JSON array of roles
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     last_login = Column(DateTime, nullable=True)
 
     # Security / session management
@@ -72,7 +72,7 @@ class APIKey(Base):
     rate_limit = Column(Integer, default=1000)  # requests per minute
     is_active = Column(Boolean, default=True)
     expires_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     last_used_at = Column(DateTime, nullable=True)
 
     user = relationship("User", back_populates="api_keys")
@@ -91,7 +91,7 @@ class AuditLog(Base):
     user_agent = Column(String(500), nullable=True)
     success = Column(Boolean, default=True)
     error_message = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), index=True)
 
     user = relationship("User", back_populates="audit_logs")
 
@@ -104,7 +104,7 @@ class PasswordResetToken(Base):
     token_hash = Column(String(255), unique=True, nullable=False, index=True)
     expires_at = Column(DateTime, nullable=False)
     used_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class ContactSubmission(Base):
@@ -115,7 +115,7 @@ class ContactSubmission(Base):
     email = Column(String(255), nullable=False)
     subject = Column(String(300), nullable=True)
     message = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), index=True)
     handled = Column(Boolean, nullable=False, default=False, server_default="false")
 
 
@@ -133,7 +133,7 @@ class TokenEvent(Base):
     amount = Column(Numeric(precision=78, scale=0), nullable=True)  # wei
     caller = Column(String(42), nullable=True, index=True)
     timestamp = Column(DateTime, nullable=False, index=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     __table_args__ = (
         UniqueConstraint("tx_hash", "log_index", name="uq_token_event_tx_log"),
@@ -159,8 +159,8 @@ class MultisigTransaction(Base):
     execute_tx_hash = Column(String(66), nullable=True, index=True)
     submission_time = Column(DateTime, nullable=False)
     execution_time = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class MultisigConfirmation(Base):
@@ -173,7 +173,7 @@ class MultisigConfirmation(Base):
     confirmer = Column(String(42), nullable=False, index=True)
     tx_hash = Column(String(66), nullable=True, index=True)
     timestamp = Column(DateTime, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     __table_args__ = (
         UniqueConstraint("transaction_id", "chain_id", "multisig_address", "confirmer", name="uq_multisig_confirmation"),
@@ -193,7 +193,7 @@ class ReserveUpdate(Base):
     tx_hash = Column(String(66), nullable=False, index=True)
     block_number = Column(BigInteger, nullable=False)
     timestamp = Column(DateTime, nullable=False, index=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class BridgeEvent(Base):
@@ -211,7 +211,7 @@ class BridgeEvent(Base):
     block_number = Column(BigInteger, nullable=False)
     timestamp = Column(DateTime, nullable=False, index=True)
     processed = Column(Boolean, default=False, index=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     __table_args__ = (
         UniqueConstraint("bridge_nonce", "src_chain_id", "event_type", name="uq_bridge_event"),
@@ -232,7 +232,7 @@ class Alert(Base):
     acknowledged = Column(Boolean, default=False, index=True)
     acknowledged_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     acknowledged_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), index=True)
     resolved_at = Column(DateTime, nullable=True)
 
 
@@ -267,8 +267,8 @@ class Account(Base):
     parent_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id"), nullable=True, index=True)
     is_active = Column(Boolean, default=True, index=True)
     description = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     # Self-referential relationship for hierarchical accounts
     parent = relationship("Account", remote_side=[id], backref="children")
@@ -290,7 +290,7 @@ class JournalEntry(Base):
     reference_id = Column(String(100), nullable=True, index=True)  # tx_hash, bridge_nonce, deposit_id, etc.
     status = Column(SQLEnum(EntryStatus), nullable=False, default=EntryStatus.DRAFT, index=True)
     created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     posted_at = Column(DateTime, nullable=True, index=True)
     posted_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     reversed_at = Column(DateTime, nullable=True)
@@ -308,6 +308,10 @@ class JournalEntry(Base):
         Index("ix_journal_entry_date_status", "entry_date", "status"),
         Index("ix_journal_entry_ref", "reference_type", "reference_id"),
     )
+
+    def get_hash(self) -> str:
+        """Return this entry's hash-chain link (or genesis value if not yet posted)."""
+        return self.prev_hash or "0" * 64
 
 
 class JournalLine(Base):
@@ -347,7 +351,7 @@ class Reconciliation(Base):
     resolved_at = Column(DateTime, nullable=True)
     resolved_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     notes = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     resolver = relationship("User", foreign_keys=[resolved_by])
 
@@ -387,7 +391,7 @@ class FinancialSnapshot(Base):
     prev_snapshot_hash = Column(String(64), nullable=True)
     snapshot_hash = Column(String(64), nullable=False)
     
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     __table_args__ = (
         UniqueConstraint("snapshot_date", "snapshot_type", name="uq_snapshot_date_type"),

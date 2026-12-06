@@ -12,7 +12,9 @@ license = {text = "MIT"}
 authors = [
     {name = "IDRC Development Team"}
 ]
-dependencies = []
+dependencies = [
+    "eth-utils>=2.0.0",
+]
 
 [project.optional-dependencies]
 dev = [

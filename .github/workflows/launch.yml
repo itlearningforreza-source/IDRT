@@ -23,7 +23,7 @@ jobs:
         with: { persist-credentials: false, submodules: recursive }
       - uses: foundry-rs/foundry-toolchain@v1
       - name: forge fmt --check
-        run: forge fmt --check contracts || echo "formatting advisory"
+        run: forge fmt --check contracts
       - name: forge build
         run: forge build --sizes
       - name: forge test
@@ -58,9 +58,9 @@ jobs:
           pip install -e ".[dev]"
           pip install -r services/requirements.txt
       - name: ruff lint
-        run: ruff check idrc services tests || echo "ruff advisory; 19 pre-existing remain"
-      - name: mypy (advisory)
-        run: mypy idrc services || echo "mypy advisory; existing debt tracked in TECHNICAL_DEBT_REGISTER"
+        run: ruff check idrc services tests
+      - name: mypy (idrc)
+        run: mypy idrc
       - name: pytest
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/idrt

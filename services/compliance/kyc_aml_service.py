@@ -8,7 +8,7 @@ import json
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
@@ -238,7 +238,7 @@ class MockEKYCProvider(EKYCProvider):
             "dob_match": is_valid,
             "address": "Jl. Sudirman No. 1, Jakarta" if is_valid else None,
             "provider": "mock_dukcapil",
-            "verified_at": datetime.utcnow().isoformat(),
+            "verified_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         }
     
     async def verify_face_match(self, selfie_base64: str, ktp_photo_base64: str) -> Dict[str, Any]:
@@ -247,7 +247,7 @@ class MockEKYCProvider(EKYCProvider):
             "match": True,
             "confidence": 0.98,
             "provider": "mock_face_verify",
-            "verified_at": datetime.utcnow().isoformat(),
+            "verified_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         }
     
     async def verify_liveness(self, video_base64: str) -> Dict[str, Any]:
@@ -256,7 +256,7 @@ class MockEKYCProvider(EKYCProvider):
             "live": True,
             "confidence": 0.95,
             "provider": "mock_liveness",
-            "verified_at": datetime.utcnow().isoformat(),
+            "verified_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         }
 
 
@@ -335,12 +335,12 @@ class MockBankProvider(BankAPIProvider):
             "amount": amount,
             "reference": reference,
             "status": "completed",
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         }
         return {
             "transaction_id": tx_id,
             "status": "completed",
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         }
     
     async def get_transaction_status(self, reference: str) -> Dict[str, Any]:
@@ -427,7 +427,7 @@ class KYCAMLService:
     async def create_user(self, email: str) -> UserProfile:
         """Create new user with Tier 0 KYC"""
         user_id = f"usr_{uuid4().hex[:16]}"
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         
         async with self.db.acquire() as conn:
             await conn.execute("""
@@ -475,14 +475,14 @@ class KYCAMLService:
             kyc_status = KYCStatus.APPROVED
         
         # Update user
-        kyc_expiry = datetime.utcnow() + timedelta(days=365)  # 1 year
+        kyc_expiry = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=365)  # 1 year
         async with self.db.acquire() as conn:
             await conn.execute("""
                 UPDATE users SET kyc_tier = $1, kyc_status = $2, risk_level = $3, 
                                kyc_expiry = $4, updated_at = $5
                 WHERE user_id = $6
             """, KYCTier.TIER_1.value, kyc_status.value, risk_level.value, 
-                kyc_expiry, datetime.utcnow(), user_id)
+                kyc_expiry, datetime.now(timezone.utc).replace(tzinfo=None), user_id)
             
             # Store documents
             for doc_type, doc_data in [
@@ -495,7 +495,7 @@ class KYCAMLService:
                     INSERT INTO kyc_documents (document_id, user_id, document_type, file_hash, status, extracted_data, verified_at)
                     VALUES ($1, $2, $3, $4, $5, $6, $7)
                 """, f"doc_{uuid4().hex[:16]}", user_id, doc_type, doc_hash, 
-                    KYCStatus.APPROVED.value, json.dumps(doc_data), datetime.utcnow())
+                    KYCStatus.APPROVED.value, json.dumps(doc_data), datetime.now(timezone.utc).replace(tzinfo=None))
         
         return {
             "success": True,
@@ -613,7 +613,7 @@ class KYCAMLService:
                 transaction_hash=tx_hash,
                 amount_idr=amount_idr,
                 counterparty=counterparty,
-                created_at=datetime.utcnow(),
+                created_at=datetime.now(timezone.utc).replace(tzinfo=None),
             ))
         
         # Screen counterparty for sanctions
@@ -630,7 +630,7 @@ class KYCAMLService:
                         transaction_hash=tx_hash,
                         amount_idr=amount_idr,
                         counterparty=counterparty,
-                        created_at=datetime.utcnow(),
+                        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
                     ))
         
         # Screen transaction
@@ -649,7 +649,7 @@ class KYCAMLService:
                         transaction_hash=tx_hash,
                         amount_idr=amount_idr,
                         counterparty=counterparty_address,
-                        created_at=datetime.utcnow(),
+                        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
                     ))
         
         # Run velocity rules
@@ -683,7 +683,7 @@ class KYCAMLService:
                     transaction_hash=tx_hash,
                     amount_idr=amount_idr,
                     counterparty=counterparty,
-                    created_at=datetime.utcnow(),
+                    created_at=datetime.now(timezone.utc).replace(tzinfo=None),
                 ))
             
             # Last hour volume
@@ -702,7 +702,7 @@ class KYCAMLService:
                     transaction_hash=tx_hash,
                     amount_idr=amount_idr,
                     counterparty=counterparty,
-                    created_at=datetime.utcnow(),
+                    created_at=datetime.now(timezone.utc).replace(tzinfo=None),
                 ))
         
         return alerts
@@ -768,7 +768,7 @@ class KYCAMLService:
             
             sar = {
                 "sar_id": f"SAR-{uuid4().hex[:16]}",
-                "generated_at": datetime.utcnow().isoformat(),
+                "generated_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
                 "reporting_entity": "IDRC Stablecoin",
                 "alert_count": len(alerts),
                 "users_involved": len(users),
@@ -802,7 +802,7 @@ class KYCAMLService:
             await conn.execute("""
                 INSERT INTO sar_reports (sar_id, alert_ids, report_data, generated_at, status)
                 VALUES ($1, $2, $3, $4, $5)
-            """, sar["sar_id"], alert_ids, json.dumps(sar), datetime.utcnow(), "generated")
+            """, sar["sar_id"], alert_ids, json.dumps(sar), datetime.now(timezone.utc).replace(tzinfo=None), "generated")
             
             return {"success": True, "sar": sar}
     
@@ -841,7 +841,7 @@ class KYCAMLService:
                 "alerts_24h": {row["severity"]: row["count"] for row in alert_counts},
                 "sar_reports_30d": sar_count,
                 "volume_24h_idr": volume_24h,
-                "generated_at": datetime.utcnow().isoformat(),
+                "generated_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
             }
 
 

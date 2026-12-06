@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_session_dependency
 from ..auth import get_current_user
+from ..auth import require_blockchain_address
 from ..models import (
     MultisigProposeRequest, MultisigConfirmRequest, MultisigExecuteRequest,
     MultisigListResponse, MultisigTransactionResponse,
@@ -25,7 +26,7 @@ async def propose_transaction(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Propose a new multisig transaction"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     # Verify caller is an owner
     multisig = await get_multisig_contract(chain_id)
     service = MultisigService(multisig, chain_id)
@@ -49,7 +50,7 @@ async def confirm_transaction(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Confirm a pending multisig transaction"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     multisig = await get_multisig_contract(chain_id)
     service = MultisigService(multisig, chain_id)
 
@@ -69,7 +70,7 @@ async def execute_transaction(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Execute a confirmed multisig transaction"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     multisig = await get_multisig_contract(chain_id)
     service = MultisigService(multisig, chain_id)
 
@@ -89,7 +90,7 @@ async def revoke_confirmation(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Revoke confirmation for a multisig transaction"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     multisig = await get_multisig_contract(chain_id)
     service = MultisigService(multisig, chain_id)
 
@@ -184,7 +185,7 @@ async def add_owner(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Add a new owner (requires multisig transaction)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     multisig = await get_multisig_contract(chain_id)
     service = MultisigService(multisig, chain_id)
 
@@ -206,7 +207,7 @@ async def remove_owner(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Remove an owner (requires multisig transaction)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     multisig = await get_multisig_contract(chain_id)
     service = MultisigService(multisig, chain_id)
 
@@ -225,7 +226,7 @@ async def change_threshold(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Change multisig threshold"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     multisig = await get_multisig_contract(chain_id)
     service = MultisigService(multisig, chain_id)
 

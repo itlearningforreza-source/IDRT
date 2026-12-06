@@ -6,13 +6,14 @@ import os
 import logging
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Callable, Any
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 
 from sqlalchemy import and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .blockchain_config import ChainConfig, CHAINS, Environment
+from services.api.blockchain_config import get_chains_for_environment
 from .blockchain_manager import BlockchainManager, get_blockchain_manager
 from .database import get_session_dependency, TokenEvent, ReserveEvent, BridgeEvent, init_db
 from .config import get_settings
@@ -38,7 +39,7 @@ class IndexerCursor:
     last_indexed_block: int = 0
     last_indexed_tx_hash: str = ""
     last_indexed_log_index: int = 0
-    updated_at: datetime = field(default_factory=datetime.utcnow)
+    updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 @dataclass
@@ -108,7 +109,7 @@ class EventIndexer:
         self._register_default_processors()
         
         self.state = IndexerState.RUNNING
-        self.metrics["started_at"] = datetime.utcnow()
+        self.metrics["started_at"] = datetime.now(timezone.utc).replace(tzinfo=None)
         logger.info("Event indexer initialized")
     
     def _register_default_processors(self) -> None:
@@ -232,7 +233,7 @@ class EventIndexer:
             from_address=event_data["args"].get("from"),
             to_address=event_data["args"].get("to"),
             amount=event_data["args"].get("value"),
-            timestamp=datetime.utcnow(),  # Would fetch actual block timestamp
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),  # Would fetch actual block timestamp
         )
         session.add(event)
     
@@ -247,7 +248,7 @@ class EventIndexer:
             to_address=event_data["args"].get("to"),
             amount=event_data["args"].get("amount"),
             caller=event_data["args"].get("caller"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -262,7 +263,7 @@ class EventIndexer:
             from_address=event_data["args"].get("from"),
             amount=event_data["args"].get("amount"),
             caller=event_data["args"].get("caller"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -275,7 +276,7 @@ class EventIndexer:
             log_index=event_data["log_index"],
             chain_id=event_data["chain_id"],
             to_address=event_data["args"].get("account"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -288,7 +289,7 @@ class EventIndexer:
             log_index=event_data["log_index"],
             chain_id=event_data["chain_id"],
             to_address=event_data["args"].get("account"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -301,7 +302,7 @@ class EventIndexer:
             chain_id=event_data["chain_id"],
             fiat_balance=event_data["args"].get("newBalanceIdr"),
             submitted_by=event_data["args"].get("submittedBy"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -314,7 +315,7 @@ class EventIndexer:
             chain_id=event_data["chain_id"],
             proof_hash=event_data["args"].get("proofHash"),
             submitted_by=event_data["args"].get("submittedBy"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -331,7 +332,7 @@ class EventIndexer:
             sender=event_data["args"].get("sender"),
             recipient=event_data["args"].get("recipient"),
             amount=event_data["args"].get("amount"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -345,7 +346,7 @@ class EventIndexer:
             bridge_nonce=event_data["args"].get("bridgeNonce"),
             recipient=event_data["args"].get("recipient"),
             amount=event_data["args"].get("amount"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -361,7 +362,7 @@ class EventIndexer:
             dst_chain=event_data["args"].get("dstChainId"),
             recipient=event_data["args"].get("recipient"),
             amount=event_data["args"].get("amount"),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(event)
     
@@ -428,7 +429,6 @@ class EventIndexer:
         from_block = cursor.last_indexed_block + 1
         to_block = target_block
         
-        batch_size = self.batch_size
         for batch_start in range(from_block, to_block + 1, self.batch_size):
             batch_end = min(batch_start + self.batch_size - 1, to_block)
             

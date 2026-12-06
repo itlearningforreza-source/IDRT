@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import Any,  TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -43,8 +43,8 @@ class TxStatus(Enum):
 class MultisigTx:
     tx_id: int
     description: str
-    fn: Callable | None           # Python callable to execute
-    fn_kwargs: dict                   # keyword arguments passed to fn
+    fn: Callable[..., object] | None      # Python callable to execute
+    fn_kwargs: dict[str, object]            # keyword arguments passed to fn
     proposed_by: str
     approvals: set[str] = field(default_factory=set)
     status: TxStatus = TxStatus.PENDING
@@ -120,7 +120,7 @@ class MultisigWallet:
         self._timelock_s: int = timelock_s
         self._txs: dict[int, MultisigTx] = {}
         self._next_id: int = 1
-        self._event_log: list = []
+        self._event_log: list[Any] = []
 
     # ── Owner Management ─────────────────────────────────────────────────────
 
@@ -151,8 +151,8 @@ class MultisigWallet:
     def propose(
         self,
         description: str,
-        fn: Callable | None = None,
-        fn_kwargs: dict | None = None,
+        fn: Callable[..., object] | None = None,
+        fn_kwargs: dict[str, object] | None = None,
         *,
         caller: str,
     ) -> int:
@@ -250,7 +250,7 @@ class MultisigWallet:
         return [t for t in self._txs.values() if t.status == TxStatus.APPROVED]
 
     @property
-    def events(self) -> list:
+    def events(self) -> list[Any]:
         return list(self._event_log)
 
     # ── Internals ─────────────────────────────────────────────────────────────

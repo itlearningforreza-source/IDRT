@@ -3,7 +3,7 @@ Ledger Service - Double-entry accounting for IDRC financial operations
 Handles journal entries, reconciliation, and financial snapshots
 """
 import hashlib
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import List, Optional, Tuple
 from uuid import UUID
@@ -233,10 +233,11 @@ class LedgerService:
         
         # Update status and compute hash
         entry.status = EntryStatus.POSTED
-        entry.posted_at = datetime.utcnow()
+        entry.posted_at = datetime.now(timezone.utc).replace(tzinfo=None)
         entry.posted_by = posted_by
         
         # Compute hash chain: hash(prev_hash || entry_data)
+        prev_hash = entry.prev_hash or "0" * 64
         entry_data = f"{entry.entry_number}|{entry.entry_date}|{entry.description}|{entry.reference_type}|{entry.reference_id}|{total_debit}|{total_credit}|{prev_hash}"
         entry.prev_hash = hashlib.sha256(entry_data.encode()).hexdigest()
         
@@ -284,7 +285,7 @@ class LedgerService:
         
         # Update original entry
         original.status = EntryStatus.REVERSED
-        original.reversed_at = datetime.utcnow()
+        original.reversed_at = datetime.now(timezone.utc).replace(tzinfo=None)
         original.reversed_by = reversed_by
         original.reversal_reason = reason
         
@@ -719,7 +720,7 @@ class LedgerService:
             actual_value=onchain_supply,
             difference=onchain_supply - ledger_liability,
             status="OPEN" if onchain_supply != ledger_liability else "RESOLVED",
-            resolved_at=datetime.utcnow() if onchain_supply == ledger_liability else None
+            resolved_at=datetime.now(timezone.utc).replace(tzinfo=None) if onchain_supply == ledger_liability else None
         )
         self.session.add(recon)
         reconciliations.append(recon)
@@ -735,7 +736,7 @@ class LedgerService:
             actual_value=bank_reserve,
             difference=bank_reserve - ledger_reserve,
             status="OPEN" if abs(bank_reserve - ledger_reserve) > 0 else "RESOLVED",
-            resolved_at=datetime.utcnow() if bank_reserve == ledger_reserve else None
+            resolved_at=datetime.now(timezone.utc).replace(tzinfo=None) if bank_reserve == ledger_reserve else None
         )
         self.session.add(recon)
         reconciliations.append(recon)

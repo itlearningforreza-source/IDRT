@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_session_dependency
 from ..auth import get_current_user, require_admin, require_upgrader
+from ..auth import require_blockchain_address
 from ..models import (
     UpgradeRequest, RoleGrantRequest, RoleRevokeRequest,
     BlacklistRequest, Role, RoleResponse,
@@ -25,7 +26,7 @@ async def upgrade_contract(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Upgrade token implementation via UUPS proxy (requires UPGRADER_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     proxy_admin = await get_proxy_admin_contract(chain_id)
     service = AdminService(proxy_admin, chain_id)
 
@@ -114,7 +115,7 @@ async def pause_system(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Pause entire system (token + bridge + reserve)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     # Pause token
     token = await get_token_contract(chain_id)
     admin_service = AdminService(token, chain_id)
@@ -136,7 +137,7 @@ async def unpause_system(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Unpause entire system"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     token = await get_token_contract(chain_id)
     admin_service = AdminService(token, chain_id)
     tx_hash = await admin_service.unpause_token(caller)
@@ -157,7 +158,7 @@ async def blacklist_address_admin(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Blacklist address via admin (requires DEFAULT_ADMIN_ROLE)"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     token = await get_token_contract(chain_id)
     service = AdminService(token, chain_id)
     tx_hash = await service.blacklist(request.account, caller)
@@ -172,7 +173,7 @@ async def unblacklist_address_admin(
     session: AsyncSession = Depends(get_session_dependency),
 ):
     """Unblacklist address via admin"""
-    caller = getattr(current_user, "address", current_user)
+    caller = require_blockchain_address(current_user)
     token = await get_token_contract(chain_id)
     service = AdminService(token, chain_id)
     tx_hash = await service.unblacklist(request.account, caller)

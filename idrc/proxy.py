@@ -39,13 +39,13 @@ class _ProxyState:
         self._name: str = ""
         self._symbol: str = ""
         self._total_supply: int = 0
-        self._balances: dict = {}
-        self._allowances: dict = {}
-        self._event_log: list = []
-        self._permit_nonces: dict = {}
+        self._balances: dict[str, int] = {}
+        self._allowances: dict[str, dict[str, int]] = {}
+        self._event_log: list[Any] = []
+        self._permit_nonces: dict[str, int] = {}
         self._domain_separator: str = ""
         self._paused: bool = False
-        self._blacklisted: dict = {}
+        self._blacklisted: dict[str, bool] = {}
         self._access: Any = None
         self._reserve_proof_hash: str = ""
 
@@ -71,7 +71,7 @@ class UUPSProxy:
     def __init__(self, initial_implementation: Any) -> None:
         self._state = _ProxyState()
         self._impl = initial_implementation
-        self._impl_history: list = [initial_implementation]  # audit trail
+        self._impl_history: list[Any] = [initial_implementation]  # audit trail
 
     # ── Upgrade ───────────────────────────────────────────────────────────────
 
@@ -118,7 +118,7 @@ class UUPSProxy:
         )
 
     def upgrade_and_call(
-        self, new_implementation: Any, init_data: dict, *, caller: str
+        self, new_implementation: Any, init_data: dict[str, Any], *, caller: str
     ) -> None:
         """Upgrade then call a re-initializer on the new implementation."""
         self.upgrade_to(new_implementation, caller=caller)
@@ -153,7 +153,7 @@ class UUPSProxy:
         return f"<{self._impl.__class__.__name__} v{getattr(self._impl, 'VERSION', '?')}>"
 
     @property
-    def implementation_history(self) -> list:
+    def implementation_history(self) -> list[Any]:
         return [
             f"<{i.__class__.__name__} v{getattr(i, 'VERSION', '?')}>"
             for i in self._impl_history
@@ -185,7 +185,7 @@ class _TokenHandle:
             # For non-callable (e.g. .paused, .total_supply) just return value
             return attr
 
-        def delegated(*args, **kwargs):
+        def delegated(*args: Any, **kwargs: Any) -> Any:
             proxy._sync_state_to_impl(impl)
             result = attr(*args, **kwargs)
             proxy._sync_state_from_impl(impl)
@@ -204,7 +204,7 @@ class ProxyAdmin:
 
     def __init__(self, owner: str) -> None:
         self._owner = owner
-        self._proxies: dict = {}
+        self._proxies: dict[str, UUPSProxy] = {}
 
     def register_proxy(self, proxy_name: str, proxy: UUPSProxy) -> None:
         self._proxies[proxy_name] = proxy

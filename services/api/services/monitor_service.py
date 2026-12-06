@@ -3,7 +3,7 @@ Monitor Service - Alert engine and dashboard
 """
 from typing import List, Dict, Any
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from web3.contract import Contract
 
 from ..models import AlertLevel, IDRCAmount
@@ -18,7 +18,7 @@ class AlertEvent:
 
     def __post_init__(self):
         if self.timestamp is None:
-            self.timestamp = datetime.utcnow()
+            self.timestamp = datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class MonitorService:
@@ -84,7 +84,7 @@ class MonitorService:
                 message="Reserve oracle has never pushed a fiat balance update."
             ))
         else:
-            age = datetime.utcnow().timestamp() - last_update
+            age = datetime.now(timezone.utc).replace(tzinfo=None).timestamp() - last_update
             if age > self.RESERVE_LAG_SECONDS:
                 alerts.append(AlertEvent(
                     level=AlertLevel.WARNING,
