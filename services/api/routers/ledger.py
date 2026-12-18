@@ -1,5 +1,6 @@
 """
 Ledger Router - Financial ledger API endpoints
+Includes Financial Truth Engine endpoints for on-chain reconciliation
 """
 from datetime import date
 from typing import List, Optional
@@ -10,7 +11,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..auth import get_current_user, require_admin
+from ..auth import get_current_user, require_admin, require_auditor, require_oracle
 from ..database import (
     Account, AccountType, JournalEntry, JournalLine, EntryStatus,
     Reconciliation, FinancialSnapshot, get_session_dependency
@@ -22,7 +23,11 @@ from ..models import (
     JournalLineResponse,
     ReconciliationResponse, FinancialSnapshotResponse,
     DailyReconciliationRequest, FinancialHealthResponse,
-    IDRCAmount, WeiAmount
+    IDRCAmount, WeiAmount,
+    ReserveRegistryStateResponse, DepositVerificationRequest, DepositVerificationResponse,
+    IssuanceAuthorizationRequest, IssuanceAuthorizationConsumeRequest,
+    DetailedFinancialHealthResponse, ReconciliationType,
+    ReserveOracleUpdateRequest, AuditProofSubmittedRequest, ReserveCircuitBreakerRequest
 )
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -480,6 +485,243 @@ async def get_financial_health(
         fee_revenue=IDRCAmount(wei_to_decimal(fee_revenue)),
         last_reconciliation_date=last_recon.reconciliation_date if last_recon else None,
         reconciliation_status=reconciliation_status
+    )
+
+
+# ============================================================
+# Financial Truth Engine - On-Chain Integration
+# ============================================================
+
+@router.get("/reserve-registry/{chain_id}", response_model=ReserveRegistryStateResponse)
+async def get_reserve_registry_state(
+    chain_id: int,
+    session: AsyncSession = Depends(get_session_dependency),
+    current_user = Depends(require_auditor),
+):
+    """Get complete reserve registry state from on-chain contracts"""
+    ledger = LedgerService(session)
+    state = await ledger.get_reserve_registry_state(chain_id)
+
+    return ReserveRegistryStateResponse(**state)
+
+
+@router.get("/health/detailed", response_model=DetailedFinancialHealthResponse)
+async def get_detailed_financial_health(
+    chain_id: int = Query(default=1, description="Chain ID to check"),
+    session: AsyncSession = Depends(get_session_dependency),
+    current_user = Depends(require_auditor),
+):
+    """Get comprehensive financial health with on-chain verification and alerts"""
+    ledger = LedgerService(session)
+    health = await ledger.get_financial_health_detailed(chain_id)
+    return DetailedFinancialHealthResponse(**health)
+
+
+# ============================================================
+# Financial Truth Engine - Reconciliation
+# ============================================================
+
+@router.post("/reconciliation/comprehensive", response_model=List[ReconciliationResponse])
+async def run_comprehensive_reconciliation(
+    request: DailyReconciliationRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Run comprehensive daily reconciliation (supply, reserve, collateralization, bridge, oracle)"""
+    ledger = LedgerService(session)
+    reconciliations = await ledger.run_daily_reconciliation(request.reconciliation_date)
+    return [
+        ReconciliationResponse(
+            id=str(r.id),
+            reconciliation_date=r.reconciliation_date,
+            type=r.type,
+            expected_value=r.expected_value,
+            actual_value=r.actual_value,
+            difference=r.difference,
+            status=r.status,
+            resolved_at=r.resolved_at,
+            resolved_by=str(r.resolved_by) if r.resolved_by else None,
+            notes=r.notes,
+            created_at=r.created_at
+        )
+        for r in reconciliations
+    ]
+
+
+@router.get("/reconciliation/types")
+async def list_reconciliation_types(
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """List all reconciliation types available"""
+    return {
+        "types": [
+            {"type": "DAILY_SUPPLY", "description": "On-chain totalSupply vs ledger token liability"},
+            {"type": "DAILY_RESERVE", "description": "On-chain fiatBalanceIdr vs ledger bank reserve"},
+            {"type": "COLLATERALIZATION", "description": "Collateralization ratio >= 100%"},
+            {"type": "DEPOSIT_MINT_PARITY", "description": "Deposits received vs tokens minted"},
+            {"type": "REDEMPTION_BURNOUT_PARITY", "description": "Tokens burned vs fiat paid out"},
+            {"type": "BRIDGE_LOCK_RELEASE_PARITY", "description": "Bridge locks vs releases parity"},
+            {"type": "ORACLE_FRESHNESS", "description": "Oracle attestation freshness check"},
+        ]
+    }
+
+
+# ============================================================
+# Financial Truth Engine - Deposit Verification & Issuance
+# ============================================================
+
+@router.post("/deposit/verify", response_model=DepositVerificationResponse)
+async def verify_deposit_evidence(
+    request: DepositVerificationRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Verify deposit evidence against on-chain reserve state before issuing tokens"""
+    ledger = LedgerService(session)
+    result = await ledger.verify_deposit_evidence(
+        deposit_id=request.deposit_id,
+        expected_amount_wei=int(request.expected_amount * 10**18),
+        expected_beneficiary=request.expected_beneficiary,
+        chain_id=request.chain_id
+    )
+    return DepositVerificationResponse(**result)
+
+
+@router.post("/deposit/authorize", response_model=JournalEntryResponse)
+async def create_issuance_authorization(
+    request: IssuanceAuthorizationRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Create deposit-backed issuance authorization after verification"""
+    ledger = LedgerService(session)
+    entry = await ledger.create_issuance_authorization(
+        deposit_id=request.deposit_id,
+        beneficiary=request.beneficiary,
+        amount_wei=int(request.amount * 10**18),
+        expiration_hours=request.expiration_hours,
+        chain_id=request.chain_id,
+        created_by=admin.id if hasattr(admin, 'id') else None
+    )
+    if not entry:
+        raise HTTPException(status_code=400, detail="Failed to create issuance authorization - deposit verification failed")
+
+    return await _format_journal_entry(entry, session)
+
+
+@router.post("/deposit/consume", response_model=JournalEntryResponse)
+async def consume_issuance_authorization(
+    request: IssuanceAuthorizationConsumeRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Record mint from authorization consumption (on-chain mintFromAuthorization)"""
+    ledger = LedgerService(session)
+    entry = await ledger.consume_issuance_authorization(
+        deposit_id=request.deposit_id,
+        beneficiary=request.beneficiary,
+        amount_wei=int(request.amount * 10**18),
+        tx_hash=request.tx_hash,
+        chain_id=request.chain_id,
+        created_by=admin.id if hasattr(admin, 'id') else None
+    )
+    return await _format_journal_entry(entry, session)
+
+
+# ============================================================
+# Financial Truth Engine - Reserve Registry Recording
+# ============================================================
+
+@router.post("/reserve/oracle-update", response_model=JournalEntryResponse)
+async def record_reserve_oracle_update(
+    request: ReserveOracleUpdateRequest,
+    oracle = Depends(require_oracle),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Record on-chain oracle reserve update in ledger"""
+    ledger = LedgerService(session)
+    entry = await ledger.record_reserve_oracle_update(
+        fiat_balance_idr=int(request.fiat_balance_idr * 10**18),
+        submitted_by=request.submitted_by,
+        tx_hash=request.tx_hash,
+        block_number=request.block_number,
+        chain_id=request.chain_id,
+        created_by=oracle.id if hasattr(oracle, 'id') else None
+    )
+    return await _format_journal_entry(entry, session)
+
+
+@router.post("/reserve/audit-proof", response_model=JournalEntryResponse)
+async def record_audit_proof_submitted(
+    request: AuditProofSubmittedRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Record on-chain audit proof submission in ledger"""
+    ledger = LedgerService(session)
+    entry = await ledger.record_audit_proof_submitted(
+        proof_hash=request.proof_hash,
+        reported_fiat_idr=int(request.reported_fiat_idr * 10**18),
+        submitted_by=request.submitted_by,
+        tx_hash=request.tx_hash,
+        chain_id=request.chain_id,
+        created_by=admin.id if hasattr(admin, 'id') else None
+    )
+    return await _format_journal_entry(entry, session)
+
+
+@router.post("/reserve/circuit-breaker", response_model=JournalEntryResponse)
+async def record_reserve_circuit_breaker(
+    request: ReserveCircuitBreakerRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Record reserve circuit breaker trigger in ledger"""
+    ledger = LedgerService(session)
+    entry = await ledger.record_reserve_circuit_breaker(
+        staleness_threshold=request.staleness_threshold,
+        last_update=request.last_update,
+        triggered_by=request.triggered_by,
+        tx_hash=request.tx_hash,
+        chain_id=request.chain_id,
+        created_by=admin.id if hasattr(admin, 'id') else None
+    )
+    return await _format_journal_entry(entry, session)
+
+
+# ============================================================
+# Financial Truth Engine - Advanced Snapshots
+# ============================================================
+
+@router.post("/snapshots/detailed", response_model=FinancialSnapshotResponse)
+async def create_detailed_snapshot(
+    snapshot_date: date = date.today(),
+    chain_id: int = Query(default=1, description="Chain ID for on-chain data"),
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Create detailed financial snapshot with on-chain data"""
+    ledger = LedgerService(session)
+    snapshot = await ledger.create_detailed_snapshot(snapshot_date, chain_id)
+
+    return FinancialSnapshotResponse(
+        id=str(snapshot.id),
+        snapshot_date=snapshot.snapshot_date,
+        snapshot_type=snapshot.snapshot_type,
+        total_fiat_reserve=snapshot.total_fiat_reserve,
+        customer_liability_reserve=snapshot.customer_liability_reserve,
+        operational_cash=snapshot.operational_cash,
+        fee_revenue_reserve=snapshot.fee_revenue_reserve,
+        pending_deposits=snapshot.pending_deposits,
+        encumbered_reserve=snapshot.encumbered_reserve,
+        total_token_liability=snapshot.total_token_liability,
+        pending_withdrawals=snapshot.pending_withdrawals,
+        onchain_total_supply=snapshot.onchain_total_supply,
+        onchain_reserve_balance=snapshot.onchain_reserve_balance,
+        collateralization_ratio_bps=snapshot.collateralization_ratio_bps,
+        prev_snapshot_hash=snapshot.prev_snapshot_hash,
+        snapshot_hash=snapshot.snapshot_hash,
+        created_at=snapshot.created_at
     )
 
 

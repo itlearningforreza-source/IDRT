@@ -60,11 +60,16 @@ class AddressStr(str):
     """Ethereum address with checksum validation"""
 
     @classmethod
-    def __get_validators__(cls):
-        yield cls.validate
+    def __get_pydantic_core_schema__(cls, _source_type, _handler):
+        from pydantic_core import core_schema
+        return core_schema.no_info_after_validator_function(
+            cls._validate,
+            core_schema.str_schema(),
+            serialization=core_schema.to_string_ser_schema(),
+        )
 
     @classmethod
-    def validate(cls, v):
+    def _validate(cls, v):
         if isinstance(v, str):
             try:
                 return to_checksum_address(v)
@@ -77,11 +82,19 @@ class WeiAmount(int):
     """Token amount in wei (18 decimals)"""
 
     @classmethod
-    def __get_validators__(cls):
-        yield cls.validate
+    def __get_pydantic_core_schema__(cls, _source_type, _handler):
+        from pydantic_core import core_schema
+        return core_schema.no_info_after_validator_function(
+            cls._validate,
+            core_schema.union_schema([
+                core_schema.int_schema(),
+                core_schema.str_schema(),
+            ]),
+            serialization=core_schema.to_string_ser_schema(),
+        )
 
     @classmethod
-    def validate(cls, v):
+    def _validate(cls, v):
         if isinstance(v, (int, str)):
             return int(v)
         if isinstance(v, (float, Decimal)):
@@ -93,11 +106,21 @@ class IDRCAmount(Decimal):
     """Token amount in IDRC (human readable, 18 decimals)"""
 
     @classmethod
-    def __get_validators__(cls):
-        yield cls.validate
+    def __get_pydantic_core_schema__(cls, _source_type, _handler):
+        from pydantic_core import core_schema
+        return core_schema.no_info_after_validator_function(
+            cls._validate,
+            core_schema.union_schema([
+                core_schema.int_schema(),
+                core_schema.float_schema(),
+                core_schema.str_schema(),
+                core_schema.decimal_schema(),
+            ]),
+            serialization=core_schema.to_string_ser_schema(),
+        )
 
     @classmethod
-    def validate(cls, v):
+    def _validate(cls, v):
         if isinstance(v, (int, float, str, Decimal)):
             return Decimal(str(v))
         raise ValueError("Amount must be a number")
@@ -497,3 +520,102 @@ class FinancialHealthResponse(BaseModel):
     fee_revenue: IDRCAmount
     last_reconciliation_date: Optional[date]
     reconciliation_status: Dict[str, ReconciliationStatus]
+
+
+# ============================================================
+# Financial Truth Engine Models (Phase 2)
+# ============================================================
+
+class ReserveRegistryStateResponse(BaseModel):
+    chain_id: int
+    total_supply: WeiAmount
+    fiat_balance_idr: WeiAmount
+    last_oracle_update: Optional[datetime]
+    collateralization_ratio_bps: int
+    is_fully_collateralized: bool
+    oracle_signers: List[AddressStr]
+    required_signatures: int
+    oracle_signer_count: int
+    latest_attestation: Optional[Dict[str, Any]] = None
+    latest_proof_hash: str
+    audit_report_count: int
+    staleness_threshold: int
+    attestation_validity: int
+    error: Optional[str] = None
+
+
+class DepositVerificationRequest(BaseModel):
+    deposit_id: str
+    expected_amount: IDRCAmount = Field(..., gt=0)
+    expected_beneficiary: AddressStr
+    chain_id: ChainId = ChainId.ETHEREUM
+
+
+class DepositVerificationResponse(BaseModel):
+    verified: bool
+    deposit_id: Optional[str] = None
+    amount_wei: Optional[int] = None
+    beneficiary: Optional[AddressStr] = None
+    reserve_proof_hash: Optional[str] = None
+    onchain_reserve: Optional[int] = None
+    collateralization_bps: Optional[int] = None
+    verified_at: Optional[int] = None
+    reason: Optional[str] = None
+
+
+class IssuanceAuthorizationRequest(BaseModel):
+    deposit_id: str
+    beneficiary: AddressStr
+    amount: IDRCAmount = Field(..., gt=0)
+    expiration_hours: int = Field(default=24, ge=1, le=168)
+    chain_id: ChainId = ChainId.ETHEREUM
+
+
+class IssuanceAuthorizationConsumeRequest(BaseModel):
+    deposit_id: str
+    beneficiary: AddressStr
+    amount: IDRCAmount = Field(..., gt=0)
+    tx_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    chain_id: ChainId = ChainId.ETHEREUM
+
+
+class DetailedFinancialHealthResponse(BaseModel):
+    ledger: Dict[str, Any]
+    onchain: Dict[str, Any]
+    reserve_registry: Dict[str, Any]
+    reconciliation: Dict[str, Any]
+    alerts: List[Dict[str, Any]]
+
+
+class ReconciliationType(str, Enum):
+    DAILY_SUPPLY = "DAILY_SUPPLY"
+    DAILY_RESERVE = "DAILY_RESERVE"
+    COLLATERALIZATION = "COLLATERALIZATION"
+    DEPOSIT_MINT_PARITY = "DEPOSIT_MINT_PARITY"
+    REDEMPTION_BURNOUT_PARITY = "REDEMPTION_BURNOUT_PARITY"
+    BRIDGE_LOCK_RELEASE_PARITY = "BRIDGE_LOCK_RELEASE_PARITY"
+    ORACLE_FRESHNESS = "ORACLE_FRESHNESS"
+
+
+class ReserveOracleUpdateRequest(BaseModel):
+    fiat_balance_idr: IDRCAmount = Field(..., ge=0)
+    submitted_by: AddressStr
+    tx_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    block_number: int = Field(..., ge=0)
+    chain_id: ChainId = ChainId.ETHEREUM
+
+
+class AuditProofSubmittedRequest(BaseModel):
+    proof_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    reported_fiat_idr: IDRCAmount = Field(..., gt=0)
+    submitted_by: AddressStr
+    tx_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    chain_id: ChainId = ChainId.ETHEREUM
+
+
+class ReserveCircuitBreakerRequest(BaseModel):
+    staleness_threshold: int = Field(..., gt=0)
+    last_update: int = Field(..., ge=0)
+    triggered_by: AddressStr
+    tx_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    chain_id: ChainId = ChainId.ETHEREUM
