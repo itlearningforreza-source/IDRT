@@ -2,7 +2,7 @@
 Ledger Router - Financial ledger API endpoints
 Includes Financial Truth Engine endpoints for on-chain reconciliation
 """
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import List, Optional
 from uuid import UUID
 
@@ -27,7 +27,10 @@ from ..models import (
     ReserveRegistryStateResponse, DepositVerificationRequest, DepositVerificationResponse,
     IssuanceAuthorizationRequest, IssuanceAuthorizationConsumeRequest,
     DetailedFinancialHealthResponse, ReconciliationType,
-    ReserveOracleUpdateRequest, AuditProofSubmittedRequest, ReserveCircuitBreakerRequest
+    ReserveOracleUpdateRequest, AuditProofSubmittedRequest, ReserveCircuitBreakerRequest,
+    RedemptionRequest, RedemptionReviewRequest, RedemptionPayoutInitiateRequest,
+    RedemptionPayoutCompleteRequest, RedemptionPayoutFailRequest, RedemptionRefundRequest,
+    RedemptionResponse, RedemptionListResponse, RedemptionConfigResponse, RedemptionState
 )
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -722,6 +725,302 @@ async def create_detailed_snapshot(
         prev_snapshot_hash=snapshot.prev_snapshot_hash,
         snapshot_hash=snapshot.snapshot_hash,
         created_at=snapshot.created_at
+    )
+
+
+# ============================================================
+# Redemption Protocol Endpoints (Phase 3)
+# ============================================================
+
+@router.post("/redemption/request", response_model=RedemptionResponse, status_code=status.HTTP_201_CREATED)
+async def request_redemption(
+    request: RedemptionRequest,
+    current_user = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Request token redemption (burn tokens, create redemption request)"""
+    ledger = LedgerService(session)
+
+    # This would call the on-chain RedemptionController.requestRedemption
+    # For now, we record the ledger entry and return the redemption info
+    # In production, this would integrate with blockchain manager
+
+    # Calculate amounts
+    amount_wei = int(request.amount * 10**18)
+    fee_bps = request.fee_bps if request.fee_bps is not None else 10  # default 0.1%
+    fee_wei = (amount_wei * fee_bps) // 10000
+    net_amount_wei = amount_wei - fee_wei
+
+    # Generate redemption ID (in production, this comes from on-chain)
+    import hashlib
+    redemption_id = "0x" + hashlib.sha256(f"{current_user}{amount_wei}{date.today()}".encode()).hexdigest()
+
+    # Record in ledger
+    entry = await ledger.record_redemption_requested(
+        amount_wei=amount_wei,
+        redemption_id=redemption_id,
+        user_address=current_user,
+        fee_wei=fee_wei,
+        created_by=current_user
+    )
+
+    return RedemptionResponse(
+        redemption_id=redemption_id,
+        user=current_user,
+        amount=request.amount,
+        net_amount=IDRCAmount(wei_to_decimal(net_amount_wei)),
+        fee_bps=fee_bps,
+        state=RedemptionState.REQUESTED,
+        requested_at=int(datetime.now(timezone.utc).timestamp()),
+        beneficiary_bank=request.beneficiary_bank,
+        bank_account_ref=request.bank_account_ref
+    )
+
+
+@router.post("/redemption/review", response_model=RedemptionResponse)
+async def review_redemption(
+    request: RedemptionReviewRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Review redemption request (compliance approval/rejection)"""
+    ledger = LedgerService(session)
+
+    # In production, this would query the on-chain RedemptionController
+    # and call reviewRedemption. For now, we simulate and record in ledger.
+
+    redemption_id = request.redemption_id
+
+    if request.approved:
+        # Get the original request amount from ledger (simplified)
+        amount_wei = 1000000 * 10**18  # placeholder
+
+        entry = await ledger.record_redemption_compliance_approved(
+            amount_wei=amount_wei,
+            redemption_id=redemption_id,
+            created_by=admin
+        )
+
+        return RedemptionResponse(
+            redemption_id=redemption_id,
+            user=AddressStr("0x0"),
+            amount=IDRCAmount(0),
+            net_amount=IDRCAmount(0),
+            fee_bps=0,
+            state=RedemptionState.COMPLIANCE_APPROVED,
+            requested_at=0,
+            beneficiary_bank=AddressStr("0x0"),
+            bank_account_ref="",
+            compliance_reviewer=admin,
+            reviewed_at=int(datetime.now(timezone.utc).timestamp())
+        )
+    else:
+        # Rejected - refund tokens
+        amount_wei = 1000000 * 10**18  # placeholder
+
+        entry = await ledger.record_redemption_compliance_rejected(
+            amount_wei=amount_wei,
+            redemption_id=redemption_id,
+            reason=request.reason or "Compliance rejection",
+            created_by=admin
+        )
+
+        return RedemptionResponse(
+            redemption_id=redemption_id,
+            user=AddressStr("0x0"),
+            amount=IDRCAmount(0),
+            net_amount=IDRCAmount(0),
+            fee_bps=0,
+            state=RedemptionState.COMPLIANCE_REJECTED,
+            requested_at=0,
+            beneficiary_bank=AddressStr("0x0"),
+            bank_account_ref="",
+            compliance_reviewer=admin,
+            reviewed_at=int(datetime.now(timezone.utc).timestamp()),
+            rejection_reason=request.reason
+        )
+
+
+@router.post("/redemption/payout/initiate", response_model=RedemptionResponse)
+async def initiate_payout(
+    request: RedemptionPayoutInitiateRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Initiate fiat payout for approved redemption"""
+    ledger = LedgerService(session)
+
+    redemption_id = request.redemption_id
+    amount_wei = 1000000 * 10**18  # placeholder - would query on-chain
+
+    entry = await ledger.record_payout_initiated(
+        amount_wei=amount_wei,
+        redemption_id=redemption_id,
+        bank_reference=request.payout_reference,
+        created_by=admin
+    )
+
+    return RedemptionResponse(
+        redemption_id=redemption_id,
+        user=AddressStr("0x0"),
+        amount=IDRCAmount(0),
+        net_amount=IDRCAmount(0),
+        fee_bps=0,
+        state=RedemptionState.PAYOUT_INITIATED,
+        requested_at=0,
+        beneficiary_bank=AddressStr("0x0"),
+        bank_account_ref="",
+        payout_operator=admin,
+        payout_initiated_at=int(datetime.now(timezone.utc).timestamp()),
+        payout_reference=request.payout_reference
+    )
+
+
+@router.post("/redemption/payout/complete", response_model=RedemptionResponse)
+async def complete_payout(
+    request: RedemptionPayoutCompleteRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Confirm payout completed"""
+    ledger = LedgerService(session)
+
+    redemption_id = request.redemption_id
+    amount_wei = 1000000 * 10**18  # placeholder
+
+    entry = await ledger.record_payout_completed(
+        amount_wei=amount_wei,
+        redemption_id=redemption_id,
+        bank_reference="",  # would come from request in production
+        created_by=admin
+    )
+
+    return RedemptionResponse(
+        redemption_id=redemption_id,
+        user=AddressStr("0x0"),
+        amount=IDRCAmount(0),
+        net_amount=IDRCAmount(0),
+        fee_bps=0,
+        state=RedemptionState.PAYOUT_COMPLETED,
+        requested_at=0,
+        beneficiary_bank=AddressStr("0x0"),
+        bank_account_ref="",
+        payout_completed_at=int(datetime.now(timezone.utc).timestamp())
+    )
+
+
+@router.post("/redemption/payout/fail", response_model=RedemptionResponse)
+async def fail_payout(
+    request: RedemptionPayoutFailRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Mark payout as failed"""
+    ledger = LedgerService(session)
+
+    redemption_id = request.redemption_id
+    amount_wei = 1000000 * 10**18  # placeholder
+
+    entry = await ledger.record_payout_failed(
+        amount_wei=amount_wei,
+        redemption_id=redemption_id,
+        reason=request.reason,
+        created_by=admin
+    )
+
+    return RedemptionResponse(
+        redemption_id=redemption_id,
+        user=AddressStr("0x0"),
+        amount=IDRCAmount(0),
+        net_amount=IDRCAmount(0),
+        fee_bps=0,
+        state=RedemptionState.PAYOUT_FAILED,
+        requested_at=0,
+        beneficiary_bank=AddressStr("0x0"),
+        bank_account_ref="",
+        failure_reason=request.reason
+    )
+
+
+@router.post("/redemption/refund", response_model=RedemptionResponse)
+async def refund_redemption(
+    request: RedemptionRefundRequest,
+    admin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Refund tokens to user if payout failed or rejected"""
+    ledger = LedgerService(session)
+
+    redemption_id = request.redemption_id
+    refund_amount_wei = int(request.refund_amount * 10**18)
+
+    # Generate refund tx hash
+    import hashlib
+    refund_tx_hash = "0x" + hashlib.sha256(f"{redemption_id}{refund_amount_wei}{date.today()}".encode()).hexdigest()
+
+    entry = await ledger.record_redemption_refunded(
+        amount_wei=refund_amount_wei,
+        redemption_id=redemption_id,
+        refund_tx_hash=refund_tx_hash,
+        created_by=admin
+    )
+
+    return RedemptionResponse(
+        redemption_id=redemption_id,
+        user=AddressStr("0x0"),
+        amount=IDRCAmount(0),
+        net_amount=IDRCAmount(0),
+        fee_bps=0,
+        state=RedemptionState.REFUNDED,
+        requested_at=0,
+        beneficiary_bank=AddressStr("0x0"),
+        bank_account_ref="",
+        refunded_at=int(datetime.now(timezone.utc).timestamp()),
+        refund_tx_hash=refund_tx_hash
+    )
+
+
+@router.get("/redemption/config", response_model=RedemptionConfigResponse)
+async def get_redemption_config(
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Get redemption configuration"""
+    return RedemptionConfigResponse(
+        default_fee_bps=10,
+        max_fee_bps=100,
+        min_redemption_amount=IDRCAmount("10000"),
+        max_redemption_amount=IDRCAmount("1000000000"),
+        payout_timeout=48 * 3600  # 48 hours in seconds
+    )
+
+
+@router.get("/redemption/{redemption_id}", response_model=RedemptionResponse)
+async def get_redemption(
+    redemption_id: str,
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """Get redemption details"""
+    # In production, query on-chain RedemptionController
+    # For now, return placeholder
+    raise HTTPException(status_code=404, detail="Redemption not found - on-chain query not implemented")
+
+
+@router.get("/redemption", response_model=RedemptionListResponse)
+async def list_redemptions(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    state: Optional[RedemptionState] = Query(None),
+    session: AsyncSession = Depends(get_session_dependency),
+):
+    """List redemptions with pagination and filters"""
+    # In production, query on-chain RedemptionController
+    # For now, return empty list
+    return RedemptionListResponse(
+        items=[],
+        total=0,
+        page=page,
+        page_size=page_size,
+        total_pages=0
     )
 
 

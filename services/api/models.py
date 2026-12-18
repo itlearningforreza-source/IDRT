@@ -619,3 +619,89 @@ class ReserveCircuitBreakerRequest(BaseModel):
     triggered_by: AddressStr
     tx_hash: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
     chain_id: ChainId = ChainId.ETHEREUM
+
+
+# ============================================================
+# Redemption Models (Phase 3 - Redemption Protocol)
+# ============================================================
+
+class RedemptionState(str, Enum):
+    REQUESTED = "REQUESTED"
+    COMPLIANCE_PENDING = "COMPLIANCE_PENDING"
+    COMPLIANCE_APPROVED = "COMPLIANCE_APPROVED"
+    COMPLIANCE_REJECTED = "COMPLIANCE_REJECTED"
+    PAYOUT_INITIATED = "PAYOUT_INITIATED"
+    PAYOUT_COMPLETED = "PAYOUT_COMPLETED"
+    PAYOUT_FAILED = "PAYOUT_FAILED"
+    REFUNDED = "REFUNDED"
+
+
+class RedemptionRequest(BaseModel):
+    amount: IDRCAmount = Field(..., gt=0, description="Amount to redeem in IDRC")
+    beneficiary_bank: AddressStr = Field(..., description="Destination bank identifier")
+    bank_account_ref: str = Field(..., min_length=1, description="Bank account reference")
+    fee_bps: Optional[int] = Field(default=None, ge=0, le=1000, description="Fee in basis points (optional, uses default if not provided)")
+    chain_id: ChainId = ChainId.ETHEREUM
+
+
+class RedemptionReviewRequest(BaseModel):
+    redemption_id: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    approved: bool
+    reason: Optional[str] = Field(default=None, description="Required if rejected")
+
+
+class RedemptionPayoutInitiateRequest(BaseModel):
+    redemption_id: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    payout_reference: str = Field(..., min_length=1, description="Bank transfer reference")
+
+
+class RedemptionPayoutCompleteRequest(BaseModel):
+    redemption_id: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+
+
+class RedemptionPayoutFailRequest(BaseModel):
+    redemption_id: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    reason: str = Field(..., min_length=1)
+
+
+class RedemptionRefundRequest(BaseModel):
+    redemption_id: str = Field(..., pattern=r"^0x[0-9a-fA-F]{64}$")
+    refund_amount: IDRCAmount = Field(..., gt=0, description="Amount to refund in IDRC")
+
+
+class RedemptionResponse(BaseModel):
+    redemption_id: str
+    user: AddressStr
+    amount: IDRCAmount
+    net_amount: IDRCAmount
+    fee_bps: int
+    state: RedemptionState
+    requested_at: int
+    beneficiary_bank: AddressStr
+    bank_account_ref: str
+    compliance_reviewer: Optional[AddressStr] = None
+    reviewed_at: Optional[int] = None
+    rejection_reason: Optional[str] = None
+    payout_operator: Optional[AddressStr] = None
+    payout_initiated_at: Optional[int] = None
+    payout_reference: Optional[str] = None
+    payout_completed_at: Optional[int] = None
+    failure_reason: Optional[str] = None
+    refunded_at: Optional[int] = None
+    refund_tx_hash: Optional[str] = None
+
+
+class RedemptionListResponse(BaseModel):
+    items: List[RedemptionResponse]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+class RedemptionConfigResponse(BaseModel):
+    default_fee_bps: int
+    max_fee_bps: int
+    min_redemption_amount: IDRCAmount
+    max_redemption_amount: IDRCAmount
+    payout_timeout: int

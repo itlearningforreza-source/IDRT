@@ -637,7 +637,7 @@ class LedgerService:
                 "description": f"Unblacklist: token liability restored for {address}"
             }
         ]
-        
+
         entry = await self.create_journal_entry(
             entry_date=date.today(),
             description=f"Address unblacklisted: {address} ({amount_wei} wei restored)",
@@ -646,7 +646,266 @@ class LedgerService:
             lines=lines,
             created_by=created_by
         )
-        
+
+        return await self.post_journal_entry(entry.id, created_by) if created_by else entry
+
+    # ============================================================
+    # Redemption Recording (Phase 3 - Redemption Protocol)
+    # ============================================================
+
+    async def record_redemption_requested(
+        self,
+        amount_wei: int,
+        redemption_id: str,
+        user_address: str,
+        fee_wei: int = 0,
+        created_by: Optional[UUID] = None
+    ) -> JournalEntry:
+        """Record redemption request: Dr Token Liability / Cr Pending Withdrawals (+ Fee Revenue)"""
+        net_amount = amount_wei - fee_wei
+
+        lines = [
+            {
+                "account_code": self.ACCOUNT_TOKEN_LIABILITY,
+                "debit": amount_wei,
+                "credit": 0,
+                "description": f"Redemption requested: token liability decrease (redemption: {redemption_id})"
+            },
+            {
+                "account_code": self.ACCOUNT_PENDING_WITHDRAWALS,
+                "debit": 0,
+                "credit": net_amount,
+                "description": f"Pending withdrawal for redemption {redemption_id}"
+            }
+        ]
+
+        if fee_wei > 0:
+            lines.append({
+                "account_code": self.ACCOUNT_BURN_FEE_REVENUE,
+                "debit": 0,
+                "credit": fee_wei,
+                "description": f"Redemption fee revenue ({fee_wei} wei)"
+            })
+            lines.append({
+                "account_code": self.ACCOUNT_OPERATIONAL_CASH,
+                "debit": fee_wei,
+                "credit": 0,
+                "description": "Fee collected from operational cash"
+            })
+
+        entry = await self.create_journal_entry(
+            entry_date=date.today(),
+            description=f"Redemption requested: {amount_wei} wei (redemption: {redemption_id}, user: {user_address})",
+            reference_type="REDEMPTION_REQUEST",
+            reference_id=redemption_id,
+            lines=lines,
+            created_by=created_by
+        )
+
+        return await self.post_journal_entry(entry.id, created_by) if created_by else entry
+
+    async def record_redemption_compliance_approved(
+        self,
+        amount_wei: int,
+        redemption_id: str,
+        created_by: Optional[UUID] = None
+    ) -> JournalEntry:
+        """Record compliance approval: Dr Pending Withdrawals / Cr Payout Reserve"""
+        # Reclassify pending withdrawal to payout-ready reserve
+        lines = [
+            {
+                "account_code": self.ACCOUNT_PENDING_WITHDRAWALS,
+                "debit": amount_wei,
+                "credit": 0,
+                "description": f"Compliance approved: pending withdrawal reclassified (redemption: {redemption_id})"
+            },
+            {
+                "account_code": self.ACCOUNT_BANK_RESERVE,
+                "debit": 0,
+                "credit": amount_wei,
+                "description": f"Bank reserve allocated for payout (redemption: {redemption_id})"
+            }
+        ]
+
+        entry = await self.create_journal_entry(
+            entry_date=date.today(),
+            description=f"Redemption compliance approved: {amount_wei} wei (redemption: {redemption_id})",
+            reference_type="REDEMPTION_APPROVED",
+            reference_id=redemption_id,
+            lines=lines,
+            created_by=created_by
+        )
+
+        return await self.post_journal_entry(entry.id, created_by) if created_by else entry
+
+    async def record_redemption_compliance_rejected(
+        self,
+        amount_wei: int,
+        redemption_id: str,
+        reason: str,
+        created_by: Optional[UUID] = None
+    ) -> JournalEntry:
+        """Record compliance rejection: Dr Pending Withdrawals / Cr Token Liability (refund)"""
+        lines = [
+            {
+                "account_code": self.ACCOUNT_PENDING_WITHDRAWALS,
+                "debit": amount_wei,
+                "credit": 0,
+                "description": f"Compliance rejected: pending withdrawal reversed (redemption: {redemption_id})"
+            },
+            {
+                "account_code": self.ACCOUNT_TOKEN_LIABILITY,
+                "debit": 0,
+                "credit": amount_wei,
+                "description": f"Token liability restored (redemption: {redemption_id})"
+            }
+        ]
+
+        entry = await self.create_journal_entry(
+            entry_date=date.today(),
+            description=f"Redemption compliance rejected: {amount_wei} wei (redemption: {redemption_id}, reason: {reason})",
+            reference_type="REDEMPTION_REJECTED",
+            reference_id=redemption_id,
+            lines=lines,
+            created_by=created_by
+        )
+
+        return await self.post_journal_entry(entry.id, created_by) if created_by else entry
+
+    async def record_payout_initiated(
+        self,
+        amount_wei: int,
+        redemption_id: str,
+        bank_reference: str,
+        created_by: Optional[UUID] = None
+    ) -> JournalEntry:
+        """Record payout initiation: Dr Bank Reserve / Cr Payout In-Transit"""
+        lines = [
+            {
+                "account_code": self.ACCOUNT_BANK_RESERVE,
+                "debit": amount_wei,
+                "credit": 0,
+                "description": f"Payout initiated: bank reserve for transfer {bank_reference}"
+            },
+            {
+                "account_code": self.ACCOUNT_PENDING_WITHDRAWALS,
+                "debit": 0,
+                "credit": amount_wei,
+                "description": f"Payout in-transit for redemption {redemption_id}"
+            }
+        ]
+
+        entry = await self.create_journal_entry(
+            entry_date=date.today(),
+            description=f"Payout initiated: {amount_wei} wei (redemption: {redemption_id}, bank ref: {bank_reference})",
+            reference_type="PAYOUT_INITIATED",
+            reference_id=redemption_id,
+            lines=lines,
+            created_by=created_by
+        )
+
+        return await self.post_journal_entry(entry.id, created_by) if created_by else entry
+
+    async def record_payout_completed(
+        self,
+        amount_wei: int,
+        redemption_id: str,
+        bank_reference: str,
+        created_by: Optional[UUID] = None
+    ) -> JournalEntry:
+        """Record payout completion: Dr Payout In-Transit / Cr Bank Reserve"""
+        lines = [
+            {
+                "account_code": self.ACCOUNT_PENDING_WITHDRAWALS,
+                "debit": amount_wei,
+                "credit": 0,
+                "description": f"Payout completed for redemption {redemption_id}"
+            },
+            {
+                "account_code": self.ACCOUNT_BANK_RESERVE,
+                "debit": 0,
+                "credit": amount_wei,
+                "description": f"Bank reserve decrease for payout {bank_reference}"
+            }
+        ]
+
+        entry = await self.create_journal_entry(
+            entry_date=date.today(),
+            description=f"Payout completed: {amount_wei} wei (redemption: {redemption_id}, bank: {bank_reference})",
+            reference_type="PAYOUT_COMPLETED",
+            reference_id=redemption_id,
+            lines=lines,
+            created_by=created_by
+        )
+
+        return await self.post_journal_entry(entry.id, created_by) if created_by else entry
+
+    async def record_payout_failed(
+        self,
+        amount_wei: int,
+        redemption_id: str,
+        reason: str,
+        created_by: Optional[UUID] = None
+    ) -> JournalEntry:
+        """Record payout failure: Dr Payout In-Transit / Cr Bank Reserve (return to reserve)"""
+        lines = [
+            {
+                "account_code": self.ACCOUNT_PENDING_WITHDRAWALS,
+                "debit": amount_wei,
+                "credit": 0,
+                "description": f"Payout failed: in-transit reversed (redemption: {redemption_id})"
+            },
+            {
+                "account_code": self.ACCOUNT_BANK_RESERVE,
+                "debit": 0,
+                "credit": amount_wei,
+                "description": f"Bank reserve restored after failed payout {reason}"
+            }
+        ]
+
+        entry = await self.create_journal_entry(
+            entry_date=date.today(),
+            description=f"Payout failed: {amount_wei} wei (redemption: {redemption_id}, reason: {reason})",
+            reference_type="PAYOUT_FAILED",
+            reference_id=redemption_id,
+            lines=lines,
+            created_by=created_by
+        )
+
+        return await self.post_journal_entry(entry.id, created_by) if created_by else entry
+
+    async def record_redemption_refunded(
+        self,
+        amount_wei: int,
+        redemption_id: str,
+        refund_tx_hash: str,
+        created_by: Optional[UUID] = None
+    ) -> JournalEntry:
+        """Record redemption refund: Dr Bank Reserve / Cr Token Liability (mint refund)"""
+        lines = [
+            {
+                "account_code": self.ACCOUNT_BANK_RESERVE,
+                "debit": amount_wei,
+                "credit": 0,
+                "description": f"Refund: bank reserve for mint {refund_tx_hash}"
+            },
+            {
+                "account_code": self.ACCOUNT_TOKEN_LIABILITY,
+                "debit": 0,
+                "credit": amount_wei,
+                "description": f"Refund: token liability increase (mint refund for redemption {redemption_id})"
+            }
+        ]
+
+        entry = await self.create_journal_entry(
+            entry_date=date.today(),
+            description=f"Redemption refunded: {amount_wei} wei (redemption: {redemption_id}, tx: {refund_tx_hash})",
+            reference_type="REDEMPTION_REFUNDED",
+            reference_id=redemption_id,
+            lines=lines,
+            created_by=created_by
+        )
+
         return await self.post_journal_entry(entry.id, created_by) if created_by else entry
 
     # ============================================================
